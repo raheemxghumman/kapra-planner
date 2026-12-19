@@ -15,9 +15,25 @@ const makeStyle = (overrides: Partial<StyleProfile> = {}): StyleProfile =>
     ...overrides,
   }) as StyleProfile;
 
+const makeMeasurement = (overrides: Partial<MeasurementProfile> = {}): MeasurementProfile =>
+  ({
+    id: 'mine',
+    userId: 'user-1',
+    label: 'My measurements',
+    chest: 38,
+    waist: 30,
+    ...overrides,
+  }) as MeasurementProfile;
+
 describe('ProfilesService', () => {
   let styleProfiles: {
     findOneBy: ReturnType<typeof vi.fn>;
+    create: ReturnType<typeof vi.fn>;
+    save: ReturnType<typeof vi.fn>;
+  };
+  let measurements: {
+    find: ReturnType<typeof vi.fn>;
+    countBy: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
   };
@@ -30,9 +46,15 @@ describe('ProfilesService', () => {
       // The database fills in the column defaults when a new row is saved.
       save: vi.fn(async (data: Partial<StyleProfile>) => makeStyle(data)),
     };
+    measurements = {
+      find: vi.fn().mockResolvedValue([makeMeasurement()]),
+      countBy: vi.fn().mockResolvedValue(0),
+      create: vi.fn((data: Partial<MeasurementProfile>) => ({ ...data })),
+      save: vi.fn(async (data: MeasurementProfile) => data),
+    };
     service = new ProfilesService(
       styleProfiles as unknown as Repository<StyleProfile>,
-      {} as unknown as Repository<MeasurementProfile>,
+      measurements as unknown as Repository<MeasurementProfile>,
     );
   });
 
@@ -70,6 +92,37 @@ describe('ProfilesService', () => {
         budgetMax: 5000,
       });
       expect(profile).toMatchObject({ budgetMin: 5000, budgetMax: 5000 });
+    });
+  });
+
+  describe('listMeasurements', () => {
+    it("asks only for the user's own measurements, oldest first", async () => {
+      await service.listMeasurements('user-1');
+      expect(measurements.find).toHaveBeenCalledWith({
+        where: { userId: 'user-1' },
+        order: { createdAt: 'ASC' },
+      });
+    });
+  });
+
+  describe('createMeasurement', () => {
+    it('saves the measurements under the logged-in user', async () => {
+      const created = await service.createMeasurement('user-1', { label: 'Eid suit', chest: 38.5 });
+      expect(created).toEqual({ label: 'Eid suit', chest: 38.5, userId: 'user-1' });
+    });
+
+    it('allows the tenth profile', async () => {
+      measurements.countBy.mockResolvedValue(9);
+      await service.createMeasurement('user-1', { label: 'Tenth' });
+      expect(measurements.countBy).toHaveBeenCalledWith({ userId: 'user-1' });
+      expect(measurements.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects the eleventh profile and saves nothing', async () => {
+      measurements.countBy.mockResolvedValue(10);
+      const create = service.createMeasurement('user-1', { label: 'Eleventh' });
+      await expect(create).rejects.toThrow('You can keep up to 10 measurement profiles');
+      expect(measurements.save).not.toHaveBeenCalled();
     });
   });
 });
