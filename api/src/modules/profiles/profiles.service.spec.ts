@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 import { Gender } from '../catalogue/catalogue.enums.js';
 import type { MeasurementProfile } from './entities/measurement-profile.entity.js';
@@ -33,9 +33,11 @@ describe('ProfilesService', () => {
   };
   let measurements: {
     find: ReturnType<typeof vi.fn>;
+    findOneBy: ReturnType<typeof vi.fn>;
     countBy: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
+    remove: ReturnType<typeof vi.fn>;
   };
   let service: ProfilesService;
 
@@ -48,9 +50,16 @@ describe('ProfilesService', () => {
     };
     measurements = {
       find: vi.fn().mockResolvedValue([makeMeasurement()]),
+      // Finds a row only if every given column matches, like the real query.
+      findOneBy: vi.fn(async (where: Partial<MeasurementProfile>) => {
+        const row = makeMeasurement();
+        const columns = Object.keys(where) as (keyof MeasurementProfile)[];
+        return columns.every((column) => row[column] === where[column]) ? row : null;
+      }),
       countBy: vi.fn().mockResolvedValue(0),
       create: vi.fn((data: Partial<MeasurementProfile>) => ({ ...data })),
       save: vi.fn(async (data: MeasurementProfile) => data),
+      remove: vi.fn(),
     };
     service = new ProfilesService(
       styleProfiles as unknown as Repository<StyleProfile>,
@@ -123,6 +132,39 @@ describe('ProfilesService', () => {
       const create = service.createMeasurement('user-1', { label: 'Eleventh' });
       await expect(create).rejects.toThrow('You can keep up to 10 measurement profiles');
       expect(measurements.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateMeasurement', () => {
+    it('changes the given fields and keeps the others', async () => {
+      const updated = await service.updateMeasurement('user-1', 'mine', { waist: 31 });
+      expect(updated).toEqual(makeMeasurement({ waist: 31 }));
+    });
+
+    it("answers 404 for another user's measurements and changes nothing", async () => {
+      const update = service.updateMeasurement('user-2', 'mine', { waist: 31 });
+      await expect(update).rejects.toThrow(NotFoundException);
+      expect(measurements.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deleteMeasurement', () => {
+    it("deletes the user's own measurements", async () => {
+      await service.deleteMeasurement('user-1', 'mine');
+      expect(measurements.remove).toHaveBeenCalledWith(makeMeasurement());
+    });
+
+    it("answers 404 for another user's measurements and deletes nothing", async () => {
+      await expect(service.deleteMeasurement('user-2', 'mine')).rejects.toThrow(NotFoundException);
+      expect(measurements.remove).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('findOwnMeasurement', () => {
+    it("gives the same error for a missing id and another user's id", async () => {
+      const message = 'Measurement profile not found';
+      await expect(service.findOwnMeasurement('user-1', 'missing')).rejects.toThrow(message);
+      await expect(service.findOwnMeasurement('user-2', 'mine')).rejects.toThrow(message);
     });
   });
 });
