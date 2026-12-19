@@ -47,6 +47,7 @@ describe('WishlistService', () => {
   let saved: {
     find: ReturnType<typeof vi.fn>;
     createQueryBuilder: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn>;
   };
   let productsService: { findById: ReturnType<typeof vi.fn> };
   let service: WishlistService;
@@ -65,6 +66,11 @@ describe('WishlistService', () => {
           : own;
       }),
       createQueryBuilder: vi.fn(() => makeInsertBuilder(rows)),
+      delete: vi.fn(async (where: Partial<SavedProduct>) => {
+        // Like TypeORM: deletes every row that matches all the given columns.
+        const columns = Object.keys(where) as (keyof SavedProduct)[];
+        rows = rows.filter((row) => !columns.every((column) => row[column] === where[column]));
+      }),
     };
     productsService = { findById: vi.fn(async (id: string) => ({ id }) as Product) };
     service = new WishlistService(
@@ -126,6 +132,25 @@ describe('WishlistService', () => {
       productsService.findById.mockRejectedValue(new NotFoundException('Product not found'));
       await expect(service.add('user-1', 'missing')).rejects.toThrow(NotFoundException);
       expect(await service.ids('user-1')).not.toContain('missing');
+    });
+  });
+
+  describe('remove', () => {
+    it('removes one product and keeps the rest of the wishlist', async () => {
+      await service.remove('user-1', 'old-kurta');
+      expect(await service.ids('user-1')).toEqual(['new-suit']);
+    });
+
+    it("does not touch another user's copy of the same product", async () => {
+      await service.add('user-2', 'old-kurta');
+      await service.remove('user-1', 'old-kurta');
+      expect(await service.ids('user-2')).toContain('old-kurta');
+    });
+
+    it('does nothing when the product was not saved', async () => {
+      await expect(service.remove('user-1', 'other-dress')).resolves.toBeUndefined();
+      expect(await service.ids('user-1')).toHaveLength(2);
+      expect(await service.ids('user-2')).toEqual(['other-dress']);
     });
   });
 });
