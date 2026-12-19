@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 import type { Product } from '../catalogue/entities/product.entity.js';
 import type { ProductsService } from '../catalogue/products.service.js';
@@ -12,10 +13,41 @@ const makeSaved = (userId: string, productId: string, createdAt: string): SavedP
     product: { id: productId, title: `Title of ${productId}` } as Product,
   }) as SavedProduct;
 
+/**
+ * Imitates INSERT on a table whose primary key is (user, product): a second identical row is
+ * an error, unless the query says ON CONFLICT DO NOTHING (orIgnore).
+ */
+const makeInsertBuilder = (rows: SavedProduct[]) => {
+  let row: { userId: string; productId: string };
+  let ignoreConflicts = false;
+  const builder = {
+    insert: () => builder,
+    values: (values: typeof row) => {
+      row = values;
+      return builder;
+    },
+    orIgnore: () => {
+      ignoreConflicts = true;
+      return builder;
+    },
+    execute: async () => {
+      const exists = rows.some(
+        (saved) => saved.userId === row.userId && saved.productId === row.productId,
+      );
+      if (exists && !ignoreConflicts) throw new Error('duplicate key value');
+      if (!exists) rows.push(makeSaved(row.userId, row.productId, '2026-11-04'));
+    },
+  };
+  return builder;
+};
+
 describe('WishlistService', () => {
   /** Stands in for the saved_products table, so tests can check what is really stored. */
   let rows: SavedProduct[];
-  let saved: { find: ReturnType<typeof vi.fn> };
+  let saved: {
+    find: ReturnType<typeof vi.fn>;
+    createQueryBuilder: ReturnType<typeof vi.fn>;
+  };
   let productsService: { findById: ReturnType<typeof vi.fn> };
   let service: WishlistService;
 
@@ -32,6 +64,7 @@ describe('WishlistService', () => {
           ? own.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
           : own;
       }),
+      createQueryBuilder: vi.fn(() => makeInsertBuilder(rows)),
     };
     productsService = { findById: vi.fn(async (id: string) => ({ id }) as Product) };
     service = new WishlistService(
@@ -66,6 +99,33 @@ describe('WishlistService', () => {
       const options = saved.find.mock.calls[0][0];
       expect(options.select).toEqual({ productId: true });
       expect(options.relations).toBeUndefined();
+    });
+  });
+
+  describe('add', () => {
+    it('saves the product for this user only', async () => {
+      await service.add('user-1', 'shawl');
+      expect(await service.ids('user-1')).toContain('shawl');
+      expect(await service.ids('user-2')).not.toContain('shawl');
+    });
+
+    it('does nothing when the product is already saved', async () => {
+      await service.add('user-1', 'shawl');
+      await expect(service.add('user-1', 'shawl')).resolves.toBeUndefined();
+      const ids = await service.ids('user-1');
+      expect(ids.filter((id) => id === 'shawl')).toHaveLength(1);
+    });
+
+    it('lets two users save the same product', async () => {
+      await service.add('user-2', 'old-kurta');
+      expect(await service.ids('user-1')).toContain('old-kurta');
+      expect(await service.ids('user-2')).toContain('old-kurta');
+    });
+
+    it('answers 404 and saves nothing when the product does not exist', async () => {
+      productsService.findById.mockRejectedValue(new NotFoundException('Product not found'));
+      await expect(service.add('user-1', 'missing')).rejects.toThrow(NotFoundException);
+      expect(await service.ids('user-1')).not.toContain('missing');
     });
   });
 });
