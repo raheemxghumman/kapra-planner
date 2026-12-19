@@ -633,6 +633,8 @@ kapra-planner/
 
 **Requirements:** Node.js 24+, npm 11+, and either the Supabase connection string or Docker for a local PostgreSQL.
 
+For the backend step by step, including a setup that needs no private keys, see [`api/README.md`](api/README.md).
+
 ```bash
 npm install                        # installs api and web (npm workspaces)
 cp api/.env.example api/.env       # fill in the values (see docs/ENVIRONMENT.md)
