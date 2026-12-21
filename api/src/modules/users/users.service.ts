@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
 import { UserRole } from '../../common/enums/user-role.enum.js';
 import { UserStatus } from '../../common/enums/user-status.enum.js';
 import { User } from './entities/user.entity.js';
@@ -13,6 +13,14 @@ export interface CreateUserData {
   status: UserStatus;
   phone?: string | null;
   city?: string | null;
+}
+
+/** PostgreSQL error 23505: a unique index (here, the email) already has this value. */
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    error instanceof QueryFailedError &&
+    (error.driverError as { code?: string } | undefined)?.code === '23505'
+  );
 }
 
 /** Data access for users. Other modules use this service instead of the repository directly. */
@@ -38,7 +46,16 @@ export class UsersService {
     if (await this.users.existsBy({ email })) {
       throw new ConflictException('An account with this email already exists');
     }
-    return this.users.save(this.users.create({ ...data, email }));
+    try {
+      return await this.users.save(this.users.create({ ...data, email }));
+    } catch (error) {
+      // Two sign-ups with the same email at the same moment both pass the check above; the
+      // unique index stops the second one, which gets the same 409 instead of a 500.
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('An account with this email already exists');
+      }
+      throw error;
+    }
   }
 
   async updateProfile(
