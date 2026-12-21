@@ -97,6 +97,16 @@ export class EnvironmentVariables {
    */
   @IsString()
   WEB_DIST = '';
+
+  /**
+   * Receipt emails through Resend (resend.com). Both must be set, with EMAIL_FROM on a domain
+   * verified in Resend, e.g. "Kapra Planner <receipts@kapra.pk>". Empty: emails go to the log.
+   */
+  @IsString()
+  RESEND_API_KEY = '';
+
+  @IsString()
+  EMAIL_FROM = '';
 }
 
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {
