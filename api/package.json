@@ -28,7 +28,8 @@
     "seed:catalogue": "npm run build && node dist/database/seeds/seed-catalogue.js",
     "seed:tailors": "npm run build && node dist/database/seeds/seed-tailors.js",
     "job:reviews": "npm run build && node dist/jobs/score-reviews.js",
-    "job:cutouts": "npm run build && node dist/jobs/make-cutouts.js"
+    "job:cutouts": "npm run build && node dist/jobs/make-cutouts.js",
+    "postman:export": "node scripts/export-postman.mjs"
   },
   "dependencies": {
     "@gradio/client": "^2.7.1",
