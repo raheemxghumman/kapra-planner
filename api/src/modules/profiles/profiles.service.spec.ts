@@ -95,6 +95,24 @@ describe('ProfilesService', () => {
       expect(styleProfiles.save).not.toHaveBeenCalled();
     });
 
+    it('checks a new minimum against the stored maximum when the maximum is left out', async () => {
+      // Validated DTOs carry every optional field, set to undefined when it was not sent.
+      const update = service.updateStyleProfile('user-1', {
+        budgetMin: 50000,
+        budgetMax: undefined,
+      });
+      await expect(update).rejects.toThrow(BadRequestException);
+      expect(styleProfiles.save).not.toHaveBeenCalled();
+    });
+
+    it('keeps stored values for fields sent as undefined', async () => {
+      const profile = await service.updateStyleProfile('user-1', {
+        gender: Gender.Men,
+        budgetMin: undefined,
+      });
+      expect(profile).toMatchObject({ gender: Gender.Men, budgetMin: 3000, budgetMax: 15000 });
+    });
+
     it('accepts a minimum equal to the maximum', async () => {
       const profile = await service.updateStyleProfile('user-1', {
         budgetMin: 5000,

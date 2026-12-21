@@ -27,7 +27,12 @@ export class ProfilesService {
 
   async updateStyleProfile(userId: string, dto: UpdateStyleProfileDto): Promise<StyleProfile> {
     const profile = await this.getStyleProfile(userId);
-    Object.assign(profile, dto);
+    // Optional fields the request left out still exist on the DTO as undefined. Skip them, or
+    // they would hide the stored values from the budget check below.
+    const changes = Object.fromEntries(
+      Object.entries(dto).filter(([, value]) => value !== undefined),
+    );
+    Object.assign(profile, changes);
     if (profile.budgetMin > profile.budgetMax) {
       throw new BadRequestException('Minimum budget cannot be more than the maximum');
     }
