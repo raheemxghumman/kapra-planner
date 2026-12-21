@@ -28,9 +28,12 @@ const makeMeasurement = (overrides: Partial<MeasurementProfile> = {}): Measureme
 describe('ProfilesService', () => {
   let styleProfiles: {
     findOneBy: ReturnType<typeof vi.fn>;
+    findOneByOrFail: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
+    createQueryBuilder: ReturnType<typeof vi.fn>;
   };
+  let insert: { values: ReturnType<typeof vi.fn>; orIgnore: ReturnType<typeof vi.fn> };
   let measurements: {
     find: ReturnType<typeof vi.fn>;
     findOneBy: ReturnType<typeof vi.fn>;
@@ -42,11 +45,16 @@ describe('ProfilesService', () => {
   let service: ProfilesService;
 
   beforeEach(() => {
+    insert = { values: vi.fn(), orIgnore: vi.fn() };
+    insert.values.mockReturnValue(insert);
+    insert.orIgnore.mockReturnValue({ execute: vi.fn() });
     styleProfiles = {
       findOneBy: vi.fn().mockResolvedValue(makeStyle()),
+      // The database fills in the column defaults when a new row is inserted.
+      findOneByOrFail: vi.fn(async (where: Partial<StyleProfile>) => makeStyle(where)),
       create: vi.fn((data: Partial<StyleProfile>) => data),
-      // The database fills in the column defaults when a new row is saved.
       save: vi.fn(async (data: Partial<StyleProfile>) => makeStyle(data)),
+      createQueryBuilder: vi.fn(() => ({ insert: () => insert })),
     };
     measurements = {
       find: vi.fn().mockResolvedValue([makeMeasurement()]),
@@ -71,8 +79,17 @@ describe('ProfilesService', () => {
     it('creates a profile for the user the first time', async () => {
       styleProfiles.findOneBy.mockResolvedValue(null);
       const profile = await service.getStyleProfile('user-9');
-      expect(styleProfiles.save).toHaveBeenCalledWith({ userId: 'user-9' });
+      expect(insert.values).toHaveBeenCalledWith({ userId: 'user-9' });
+      expect(insert.orIgnore).toHaveBeenCalled();
       expect(profile).toMatchObject({ userId: 'user-9', budgetMin: 3000, budgetMax: 15000 });
+    });
+
+    it('returns the row created by a request that got there first', async () => {
+      styleProfiles.findOneBy.mockResolvedValue(null);
+      // The insert is ignored because the other request already created the row.
+      styleProfiles.findOneByOrFail.mockResolvedValue(makeStyle({ id: 'theirs' }));
+      const profile = await service.getStyleProfile('user-1');
+      expect(profile.id).toBe('theirs');
     });
 
     it('returns the existing profile without saving a second one', async () => {
@@ -80,6 +97,7 @@ describe('ProfilesService', () => {
       expect(styleProfiles.findOneBy).toHaveBeenCalledWith({ userId: 'user-1' });
       expect(profile.id).toBe('style-1');
       expect(styleProfiles.save).not.toHaveBeenCalled();
+      expect(styleProfiles.createQueryBuilder).not.toHaveBeenCalled();
     });
   });
 

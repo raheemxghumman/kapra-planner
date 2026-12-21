@@ -22,7 +22,11 @@ export class ProfilesService {
   /** Returns the customer's style profile, creating one with defaults the first time. */
   async getStyleProfile(userId: string): Promise<StyleProfile> {
     const existing = await this.styleProfiles.findOneBy({ userId });
-    return existing ?? this.styleProfiles.save(this.styleProfiles.create({ userId }));
+    if (existing) return existing;
+    // Two first requests can arrive together (two tabs). ON CONFLICT DO NOTHING lets the second
+    // insert quietly lose to the first, then both read the same row, so neither gets a 500.
+    await this.styleProfiles.createQueryBuilder().insert().values({ userId }).orIgnore().execute();
+    return this.styleProfiles.findOneByOrFail({ userId });
   }
 
   async updateStyleProfile(userId: string, dto: UpdateStyleProfileDto): Promise<StyleProfile> {
