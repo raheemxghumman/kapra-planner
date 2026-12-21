@@ -22,12 +22,21 @@ export class ProfilesService {
   /** Returns the customer's style profile, creating one with defaults the first time. */
   async getStyleProfile(userId: string): Promise<StyleProfile> {
     const existing = await this.styleProfiles.findOneBy({ userId });
-    return existing ?? this.styleProfiles.save(this.styleProfiles.create({ userId }));
+    if (existing) return existing;
+    // Two first requests can arrive together (two tabs). ON CONFLICT DO NOTHING lets the second
+    // insert quietly lose to the first, then both read the same row, so neither gets a 500.
+    await this.styleProfiles.createQueryBuilder().insert().values({ userId }).orIgnore().execute();
+    return this.styleProfiles.findOneByOrFail({ userId });
   }
 
   async updateStyleProfile(userId: string, dto: UpdateStyleProfileDto): Promise<StyleProfile> {
     const profile = await this.getStyleProfile(userId);
-    Object.assign(profile, dto);
+    // Optional fields the request left out still exist on the DTO as undefined. Skip them, or
+    // they would hide the stored values from the budget check below.
+    const changes = Object.fromEntries(
+      Object.entries(dto).filter(([, value]) => value !== undefined),
+    );
+    Object.assign(profile, changes);
     if (profile.budgetMin > profile.budgetMax) {
       throw new BadRequestException('Minimum budget cannot be more than the maximum');
     }
