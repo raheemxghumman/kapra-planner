@@ -105,4 +105,24 @@ describe('NotificationsService', () => {
       expect(result.meta).toEqual({ page: 1, limit: 10, total: 25, totalPages: 3 });
     });
   });
+
+  describe('markRead', () => {
+    it("marks only the user's own unread notification", async () => {
+      await service.markRead('user-1', 'note-1');
+      expect(notifications.update).toHaveBeenCalledWith(
+        { id: 'note-1', userId: 'user-1', readAt: IsNull() },
+        { readAt: expect.any(Date) },
+      );
+    });
+  });
+
+  describe('markAllRead', () => {
+    it("marks every unread notification of that user and nobody else's", async () => {
+      await service.markAllRead('user-1');
+      expect(notifications.update).toHaveBeenCalledWith(
+        { userId: 'user-1', readAt: IsNull() },
+        { readAt: expect.any(Date) },
+      );
+    });
+  });
 });
