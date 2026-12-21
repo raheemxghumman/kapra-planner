@@ -1,4 +1,4 @@
-# Local PostgreSQL for development and end-to-end tests.
+# Local PostgreSQL and Redis for development and end-to-end tests.
 # Start: docker compose up -d   Stop: docker compose down   Wipe data: docker compose down -v
 services:
   db:
@@ -16,5 +16,19 @@ services:
       interval: 5s
       retries: 10
 
+  # Optional. Holds the Bloom filter of registered emails (and later, caches). The API works
+  # without it: set REDIS_URL=redis://localhost:6379 in api/.env to use it.
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    volumes:
+      - kapra-redis:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      retries: 10
+
 volumes:
   kapra-db:
+  kapra-redis:
