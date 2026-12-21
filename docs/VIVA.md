@@ -191,3 +191,9 @@ Short notes per module: what it does, how a request flows, where the code is, an
 - **Animation:** Motion for page transitions, layout animations and springs; React Three Fiber for the fabric hero; CSS 3D (perspective + rotateX/Y) for tilt cards and the landing showcase. `prefers-reduced-motion` turns animations off.
 - **Q: Why Context and not Redux?** The shared state is small (who is logged in, the socket, cart, wishlist); Context plus hooks is enough and easier to explain.
 
+
+### Receipt emails (Resend)
+- **Two senders, one interface:** bookings and orders call `EmailSender.send()` through the `EMAIL_SENDER` token. `createEmailSender` binds `ResendEmailSender` when `RESEND_API_KEY` and `EMAIL_FROM` are both set, otherwise `ConsoleEmailSender` (writes the email to the log). No booking or order code changed: this is the dependency inversion idea from the other integrations.
+- **Never breaks a booking:** the Resend sender catches every failure (refused, network error, 10-second timeout), logs it and still resolves, because the payment has already succeeded and the receipt is extra.
+- **Plain text and HTML:** the text body is also sent as simple HTML, with `<`, `>`, `&` and quotes escaped, so a name like `<b>` cannot inject markup.
+- **Open:** real sending needs a domain verified in Resend. Until then the console sender is used.
