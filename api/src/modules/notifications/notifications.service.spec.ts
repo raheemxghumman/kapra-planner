@@ -79,4 +79,30 @@ describe('NotificationsService', () => {
       expect(realtime.emitToUsers).not.toHaveBeenCalled();
     });
   });
+
+  describe('list', () => {
+    it("asks only for the user's own notifications, newest first, one page at a time", async () => {
+      await service.list('user-1', page({ page: 3, limit: 10 }));
+      expect(notifications.findAndCount).toHaveBeenCalledWith({
+        where: { userId: 'user-1' },
+        order: { createdAt: 'DESC' },
+        skip: 20,
+        take: 10,
+      });
+    });
+
+    it("counts only the user's own unread notifications", async () => {
+      notifications.countBy.mockResolvedValue(4);
+      const result = await service.list('user-1', page({}));
+      expect(notifications.countBy).toHaveBeenCalledWith({ userId: 'user-1', readAt: IsNull() });
+      expect(result.unread).toBe(4);
+    });
+
+    it('returns the rows with page details', async () => {
+      notifications.findAndCount.mockResolvedValue([[makeNotification()], 25]);
+      const result = await service.list('user-1', page({ page: 1, limit: 10 }));
+      expect(result.data).toHaveLength(1);
+      expect(result.meta).toEqual({ page: 1, limit: 10, total: 25, totalPages: 3 });
+    });
+  });
 });
