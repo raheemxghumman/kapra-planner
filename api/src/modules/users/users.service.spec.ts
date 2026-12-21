@@ -31,6 +31,7 @@ describe('UsersService', () => {
     find: ReturnType<typeof vi.fn>;
   };
   let emailFilter: {
+    enabled: boolean;
     mightContain: ReturnType<typeof vi.fn>;
     add: ReturnType<typeof vi.fn>;
     isLoaded: ReturnType<typeof vi.fn>;
@@ -47,6 +48,7 @@ describe('UsersService', () => {
     };
     // null = "unknown", the answer without Redis.
     emailFilter = {
+      enabled: true,
       mightContain: vi.fn().mockResolvedValue(null),
       add: vi.fn(),
       isLoaded: vi.fn().mockResolvedValue(false),
@@ -130,6 +132,13 @@ describe('UsersService', () => {
       await service.loadEmailFilter(2);
       await expect(emailFilter.load.mock.results[0].value).resolves.toBe(3);
       expect(users.find).toHaveBeenNthCalledWith(2, expect.objectContaining({ skip: 2, take: 2 }));
+    });
+
+    it('does nothing without Redis', async () => {
+      emailFilter.enabled = false;
+      await service.loadEmailFilter();
+      expect(users.find).not.toHaveBeenCalled();
+      expect(emailFilter.load).not.toHaveBeenCalled();
     });
 
     it('does not load again when the filter is already loaded', async () => {

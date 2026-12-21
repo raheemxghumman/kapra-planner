@@ -83,6 +83,11 @@ export class EmailBloomFilter {
     }
   }
 
+  /** False when REDIS_URL is empty: nothing to load, sign-up always asks PostgreSQL. */
+  get enabled(): boolean {
+    return this.redis !== null;
+  }
+
   isLoaded(): Promise<boolean> {
     if (!this.redis) return Promise.resolve(false);
     return this.redis.get(EMAIL_FILTER_READY_KEY).then((ready) => ready === '1');

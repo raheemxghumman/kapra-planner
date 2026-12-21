@@ -42,7 +42,7 @@ export class UsersService implements OnApplicationBootstrap {
   }
 
   async loadEmailFilter(pageSize = 1000): Promise<void> {
-    if (await this.emailFilter.isLoaded()) return;
+    if (!this.emailFilter.enabled || (await this.emailFilter.isLoaded())) return;
     const users = this.users;
     async function* pages() {
       for (let skip = 0; ; skip += pageSize) {
