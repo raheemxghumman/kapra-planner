@@ -51,4 +51,26 @@ describe('TailorPanelService reviews', () => {
       await expect(list).rejects.toThrow(BadRequestException);
     });
   });
+
+  describe('reply', () => {
+    it('saves the reply and when it was written', async () => {
+      const review = await service.reply('tailor-user', 'review-1', 'Thank you!');
+      expect(review.reply).toBe('Thank you!');
+      expect(review.repliedAt).toBeInstanceOf(Date);
+      expect(reviews.save).toHaveBeenCalledWith(review);
+    });
+
+    it('never finds hidden reviews', async () => {
+      await service.reply('tailor-user', 'review-1', 'Thank you!');
+      expect(reviews.findOne).toHaveBeenCalledWith({
+        where: { id: 'review-1', tailor: { userId: 'tailor-user' }, isHidden: Not(true) },
+      });
+    });
+
+    it("answers 404 for another tailor's review and saves nothing", async () => {
+      const reply = service.reply('other-tailor', 'review-1', 'Hello');
+      await expect(reply).rejects.toThrow(NotFoundException);
+      expect(reviews.save).not.toHaveBeenCalled();
+    });
+  });
 });
