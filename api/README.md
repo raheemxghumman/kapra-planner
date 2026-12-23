@@ -27,6 +27,7 @@ Then open:
 
 - API health check: http://localhost:3000/api/v1/health should show `"database":"up"`
 - Swagger, the list of every route: http://localhost:3000/api/docs
+- Postman collection with every route: [docs/postman](../docs/postman/README.md)
 
 For the website, copy `web/.env.example` to `web/.env.local`, run `npm run dev:web` in a second terminal and open http://localhost:5173.
 
