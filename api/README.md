@@ -52,6 +52,7 @@ Git ignores `api/.env`. Never commit it, and never put a real key in this file o
 | `STRIPE_WEBHOOK_SECRET` | Leave empty |
 | `NOMINATIM_USER_AGENT` | Keep the example value |
 | `WEB_DIST` | Leave out. Only the production container uses it |
+| `REDIS_URL` | Optional. `redis://localhost:6379` if Redis runs (`docker compose up -d` starts it). Leave empty to run without Redis |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Your own local admin login. The password needs 8 to 72 characters with a letter and a number |
 
 To generate a random secret:

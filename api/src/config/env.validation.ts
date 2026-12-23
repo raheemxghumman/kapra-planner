@@ -97,6 +97,13 @@ export class EnvironmentVariables {
    */
   @IsString()
   WEB_DIST = '';
+
+  /**
+   * Optional Redis, e.g. redis://localhost:6379. Holds the Bloom filter of registered emails.
+   * Empty means no Redis: everything still works, sign-up just always asks PostgreSQL.
+   */
+  @IsString()
+  REDIS_URL = '';
 }
 
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {
