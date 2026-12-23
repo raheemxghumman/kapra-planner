@@ -21,6 +21,7 @@ import { TryOnModule } from './modules/tryon/try-on.module.js';
 import { TailorsModule } from './modules/tailors/tailors.module.js';
 import { GeocodingModule } from './integrations/geocoding/geocoding.module.js';
 import { EmailModule } from './integrations/email/email.module.js';
+import { RedisModule } from './integrations/redis/redis.module.js';
 import { RealtimeModule } from './modules/realtime/realtime.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
@@ -67,6 +68,7 @@ import { UsersModule } from './modules/users/users.module.js';
     GeocodingModule,
     TailorsModule,
     EmailModule,
+    RedisModule,
     RealtimeModule,
     NotificationsModule,
     PaymentsModule,

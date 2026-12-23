@@ -197,3 +197,14 @@ Short notes per module: what it does, how a request flows, where the code is, an
 - **Never breaks a booking:** the Resend sender catches every failure (refused, network error, 10-second timeout), logs it and still resolves, because the payment has already succeeded and the receipt is extra.
 - **Plain text and HTML:** the text body is also sent as simple HTML, with `<`, `>`, `&` and quotes escaped, so a name like `<b>` cannot inject markup.
 - **Open:** real sending needs a domain verified in Resend. Until then the console sender is used.
+
+### Bloom filter on Redis (sign-up email check)
+- **What it is:** a bit array plus k hash functions. Adding an email sets k bits to 1. Checking reads the same k bits: if any is 0 the email was **definitely never added**; if all are 1 it was **maybe** added (other emails could have set those bits). So it gives false positives, never false negatives.
+- **Where we use it:** `UsersService.create`. "Definitely not" skips the `SELECT` on `users.email`. "Maybe" still asks PostgreSQL. "Unknown" (no `REDIS_URL`, Redis down, or not loaded yet) asks PostgreSQL too, so sign-up works exactly as before without Redis.
+- **Our own code, no library:** `email-bloom-filter.ts` stores the bits with Redis `SETBIT` and `GETBIT` (key `bloom:users:email`), sent in one pipeline per check.
+- **Hash functions:** FNV-1a and djb2, both 32-bit, over the lowercase email's UTF-8 bytes. Double hashing (Kirsch–Mitzenmacher) turns them into k positions: `position_i = (h1 + i × h2) mod m`, with h2 made odd. That behaves like k independent hashes but needs only two.
+- **Size:** for n = 100,000 expected accounts and p = 1% false positives, `m = −n·ln p / (ln 2)² = 958,506 bits` (about 117 KB) and `k = (m / n)·ln 2 ≈ 6.6 → 7` hashes. The real false positive rate is `(1 − e^(−k·n/m))^k ≈ 1.0%` at 100,000 emails, and lower with fewer users. A unit test measures about 1% on 20,000 random emails.
+- **Loading:** at startup the API pages through existing emails (1,000 at a time) into the filter, then sets `bloom:users:email:ready`. Until that flag exists the filter answers "unknown". New sign-ups add their email after the row is saved.
+- **Safety net:** the unique index on `users.email`. If Redis missed an add, or two people sign up with the same email at the same moment, PostgreSQL rejects the second insert (error `23505`) and we answer **409**, not 500 (KAP-85).
+- **Q: Why not delete emails from the filter?** A plain Bloom filter cannot remove: clearing a bit could also clear it for other emails and create false negatives. A deleted account only leaves a harmless false positive. (A counting Bloom filter can delete, at 4–8× the memory.)
+- **Q: Why keep it in Redis and not in memory?** Every API instance shares one filter, and it survives a restart. The Redis client is behind `REDIS_CLIENT` so caching (KAP-74) can reuse it.
