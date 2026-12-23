@@ -99,6 +99,16 @@ export class EnvironmentVariables {
   WEB_DIST = '';
 
   /**
+   * Receipt emails through Resend (resend.com). Both must be set, with EMAIL_FROM on a domain
+   * verified in Resend, e.g. "Kapra Planner <receipts@kapra.pk>". Empty: emails go to the log.
+   */
+  @IsString()
+  RESEND_API_KEY = '';
+
+  @IsString()
+  EMAIL_FROM = '';
+
+  /**
    * Optional Redis, e.g. redis://localhost:6379. Holds the Bloom filter of registered emails.
    * Empty means no Redis: everything still works, sign-up just always asks PostgreSQL.
    */
