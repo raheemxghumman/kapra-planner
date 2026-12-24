@@ -10,11 +10,19 @@ import {
 function fakeRedis() {
   const bits = new Map<string, Set<number>>();
   const strings = new Map<string, string>();
+  // The real Redis refuses negative or fractional offsets, so the fake one does too.
+  const checkOffsets = (offsets: number[]) => {
+    if (!offsets.every((offset) => Number.isInteger(offset) && offset >= 0)) {
+      throw new Error('ERR bit offset is not an integer or out of range');
+    }
+  };
   const client = {
-    getBits: vi.fn(async (key: string, offsets: number[]) =>
-      offsets.map((offset) => (bits.get(key)?.has(offset) ? 1 : 0)),
-    ),
+    getBits: vi.fn(async (key: string, offsets: number[]) => {
+      checkOffsets(offsets);
+      return offsets.map((offset) => (bits.get(key)?.has(offset) ? 1 : 0));
+    }),
     setBits: vi.fn(async (key: string, offsets: number[]) => {
+      checkOffsets(offsets);
       const set = bits.get(key) ?? new Set<number>();
       offsets.forEach((offset) => set.add(offset));
       bits.set(key, set);
@@ -44,6 +52,13 @@ describe('bitPositions', () => {
     expect(first).toHaveLength(7);
     expect(first.every((p) => Number.isInteger(p) && p >= 0 && p < 1000)).toBe(true);
     expect(bitPositions('ayesha@example.com', 1000, 7)).toEqual(first);
+  });
+
+  it('never leaves the bit array, whatever the email hashes to', () => {
+    for (let i = 0; i < 5000; i++) {
+      const positions = bitPositions(`user${i}@example.com`, 958_506, 7);
+      expect(positions.every((p) => Number.isInteger(p) && p >= 0 && p < 958_506)).toBe(true);
+    }
   });
 
   it('gives different positions for different emails', () => {

@@ -36,12 +36,13 @@ function djb2(bytes: Uint8Array): number {
 /**
  * The k bit positions of a value. Double hashing (Kirsch and Mitzenmacher): position i is
  * (h1 + i * h2) mod m, which behaves like k independent hash functions but needs only two.
- * h2 is made odd so it never repeats the same position.
+ * h2 is made odd so it never repeats the same position. '>>> 0' keeps it positive: '|' gives a
+ * signed number, and Redis refuses negative bit positions.
  */
 export function bitPositions(value: string, bits: number, hashes: number): number[] {
   const bytes = new TextEncoder().encode(value);
   const h1 = fnv1a(bytes);
-  const h2 = djb2(bytes) | 1;
+  const h2 = (djb2(bytes) | 1) >>> 0;
   return Array.from({ length: hashes }, (_, i) => (h1 + i * h2) % bits);
 }
 
