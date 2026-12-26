@@ -31,7 +31,7 @@
 | Language | **TypeScript** everywhere (strict mode) | Types catch bugs early and make the code easier to explain | 3–5 (JS, ES6) |
 | Frontend | **React 19 + Vite**, single-page app | Required stack; Vite is the standard fast dev server | 11–14 |
 | Routing | **React Router** | Separate customer, brand, tailor and admin areas | 14 |
-| State | **Context API** (auth, cart, notifications) + **custom hooks** | Taught in the course; no Redux needed at this size | 13 |
+| State | **Redux Toolkit** (cart), **Context API** (auth, notifications, saved pieces) + **custom hooks** | Redux for the state with the most actions; Context for values that change rarely | 13 |
 | HTTP client | **axios** instance with interceptors (adds JWT, refreshes token) | Clear, easy to explain | 14 |
 | Styling | **Tailwind CSS v4** with the Kapra theme (`@theme` tokens) | Utility classes keep styles next to the markup; responsive prefixes (`md:`) and CSS grid make every page responsive | 2 |
 | Animation | **Motion** (formerly Framer Motion): page transitions, scroll reveals, hover and tap feedback | Smooth, declarative animations; respects reduced-motion settings | — |

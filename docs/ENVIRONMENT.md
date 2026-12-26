@@ -35,6 +35,7 @@ Values go **only** into `api/.env`, `web/.env.local` (both git-ignored) and the 
 | `STRIPE_WEBHOOK_SECRET` | Stripe → Webhooks → endpoint signing secret (`whsec_…`); locally from `stripe listen` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | resend.com → API keys; sender address on the verified domain |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Cloudinary → Settings → API keys |
+| `REDIS_URL` | Optional: catalogue cache and Bloom filter. `redis://localhost:6379` with `docker compose up redis`; empty = PostgreSQL only |
 | `JOBS_SECRET` | Random string; GitHub Actions sends it to `/jobs/*` endpoints |
 | `NOMINATIM_USER_AGENT` | `KapraPlanner/1.0 (<contact email>)` — required by Nominatim's usage policy |
 
