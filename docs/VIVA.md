@@ -87,8 +87,14 @@ Loading a list, then one extra query per row for a relation. We avoid it with jo
 **Q: State vs props?**
 Props are inputs passed from parent to child (read-only). State is data a component owns and can change with `setState`, causing a re-render.
 
-**Q: Why Context API and not Redux?**
-We only have three pieces of global state (auth, cart, notifications). Context removes prop drilling without extra libraries.
+**Q: Where do you use Redux, and why not for everything?**
+The shopping cart is a Redux Toolkit slice (`web/src/store/cartSlice.ts`): it has five actions and four screens use it (product page, cart drawer, dashboard, checkout). Login, the socket, toasts and saved pieces stay in Context, because they change rarely and have few actions.
+
+**Q: Explain the Redux data flow.**
+A component dispatches an action (`itemAdded`). The reducer works out the new state. The store saves it, and every component whose selector result changed renders again. `useCart` wraps `useSelector` and `useDispatch`, so pages stay simple.
+
+**Q: Reducers must not change state, but yours writes `line.quantity = 3`. Why is that allowed?**
+Redux Toolkit runs reducers through Immer. We change a draft, and Immer produces a new copy, so the old state is never touched.
 
 **Q: Explain `useEffect` and its dependency array.**
 Runs side effects after render. Empty array: once on mount. With dependencies: when they change. Return a cleanup function for subscriptions (e.g. socket listeners).
@@ -187,9 +193,9 @@ Short notes per module: what it does, how a request flows, where the code is, an
 
 ### Frontend architecture
 - **Routing:** one `ProtectedRoute` per role area; each area uses `DashboardLayout` (the sidebar comes from `NAV_ITEMS[role]`).
-- **State:** Context API for app-wide data: `AuthContext`, `ToastProvider`, `RealtimeProvider` (one socket), `WishlistProvider` (optimistic hearts) and `CartProvider` (localStorage, grouped by brand). Page data uses the `useApi` hook (aborts stale requests); buttons use `useAction` (loading state + error toast).
+- **State:** Context API for app-wide data: `AuthContext`, `ToastProvider`, `RealtimeProvider` (one socket), and `WishlistProvider` (optimistic hearts). The cart is a Redux Toolkit slice (`store/cartSlice.ts`), saved to localStorage and grouped by brand with a memoised selector. Page data uses the `useApi` hook (aborts stale requests); buttons use `useAction` (loading state + error toast).
 - **Animation:** Motion for page transitions, layout animations and springs; React Three Fiber for the fabric hero; CSS 3D (perspective + rotateX/Y) for tilt cards and the landing showcase. `prefers-reduced-motion` turns animations off.
-- **Q: Why Context and not Redux?** The shared state is small (who is logged in, the socket, cart, wishlist); Context plus hooks is enough and easier to explain.
+- **Q: Why both Redux and Context?** Redux holds the state with the most actions (the cart); Context holds values that rarely change (who is logged in, the socket).
 
 
 ### Receipt emails (Resend)
@@ -207,4 +213,11 @@ Short notes per module: what it does, how a request flows, where the code is, an
 - **Loading:** at startup the API pages through existing emails (1,000 at a time) into the filter, then sets `bloom:users:email:ready`. Until that flag exists the filter answers "unknown". New sign-ups add their email after the row is saved.
 - **Safety net:** the unique index on `users.email`. If Redis missed an add, or two people sign up with the same email at the same moment, PostgreSQL rejects the second insert (error `23505`) and we answer **409**, not 500 (KAP-85).
 - **Q: Why not delete emails from the filter?** A plain Bloom filter cannot remove: clearing a bit could also clear it for other emails and create false negatives. A deleted account only leaves a harmless false positive. (A counting Bloom filter can delete, at 4–8× the memory.)
-- **Q: Why keep it in Redis and not in memory?** Every API instance shares one filter, and it survives a restart. The Redis client is behind `REDIS_CLIENT` so caching (KAP-74) can reuse it.
+- **Q: Why keep it in Redis and not in memory?** Every API instance shares one filter, and it survives a restart. The Redis client is behind `REDIS_CLIENT`, which the catalogue cache reuses.
+
+### Catalogue cache on Redis
+- **Pattern:** cache-aside (`cache.service.ts`). Look in Redis first; on a miss, run the SQL and save the answer with an expiry (60 seconds for searches, 10 minutes for filter counts).
+- **Clearing it:** every key contains a version number. When a brand hides or edits a product, or the nightly sync ends, we change the version, so all old keys are ignored at once and expire on their own.
+- **Q: What if Redis is down?** The error is caught and the query runs on PostgreSQL. Nobody sees an error.
+- **Q: Can a customer pay an old price?** No. Checkout reads price and stock from PostgreSQL again.
+- **Q: Is Redis the same as Redux?** No. Redis is a store on the server shared by all users; Redux holds one user's screen state in the browser.

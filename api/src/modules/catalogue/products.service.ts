@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type SelectQueryBuilder } from 'typeorm';
 import { paginate, type Paginated } from '../../common/dto/pagination.dto.js';
+import { CacheService } from '../../integrations/redis/cache.service.js';
 import { Gender, type Occasion, type ProductCategory, type WearStyle } from './catalogue.enums.js';
 import type { ProductQueryDto } from './dto/product-query.dto.js';
 import type { GarmentFit } from './cutouts/garment-geometry.js';
@@ -69,6 +70,9 @@ export interface Facets {
 }
 
 const FACETS_TTL_MS = 10 * 60_000;
+/** Search results are kept briefly: checkout reads the real price and stock again anyway. */
+const SEARCH_TTL_SECONDS = 60;
+const CACHE_GROUP = 'catalogue';
 
 /** "%" and "_" are wildcards in LIKE; escape them so a search for "50%" means 50%. */
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
@@ -81,6 +85,7 @@ export class ProductsService {
     @InjectRepository(Product) private readonly products: Repository<Product>,
     @InjectRepository(ProductVariant) private readonly variants: Repository<ProductVariant>,
     @InjectRepository(GarmentCutout) private readonly cutouts: Repository<GarmentCutout>,
+    private readonly cache: CacheService,
   ) {}
 
   /**
@@ -183,7 +188,15 @@ export class ProductsService {
       .andWhere('brand.verified = true');
   }
 
-  async search(query: ProductQueryDto): Promise<Paginated<Product>> {
+  search(query: ProductQueryDto): Promise<Paginated<Product>> {
+    // Sorted, so the same filters in another order share one cache entry.
+    const key = JSON.stringify(Object.entries(query).sort(([a], [b]) => a.localeCompare(b)));
+    return this.cache.remember(CACHE_GROUP, `search:${key}`, SEARCH_TTL_SECONDS, () =>
+      this.runSearch(query),
+    );
+  }
+
+  private async runSearch(query: ProductQueryDto): Promise<Paginated<Product>> {
     const qb = this.baseQuery();
 
     if (query.q) {
@@ -316,6 +329,14 @@ export class ProductsService {
     if (this.facetsCache && this.facetsCache.expiresAt > Date.now()) {
       return this.facetsCache.value;
     }
+    const value = await this.cache.remember(CACHE_GROUP, 'facets', FACETS_TTL_MS / 1000, () =>
+      this.countFacets(),
+    );
+    this.facetsCache = { value, expiresAt: Date.now() + FACETS_TTL_MS };
+    return value;
+  }
+
+  private async countFacets(): Promise<Facets> {
     const active = `FROM products p JOIN brands b ON b.id = p.brand_id WHERE p.is_active AND NOT p.hidden_by_brand AND b.verified`;
     const [categories, brands, colours, range] = await Promise.all([
       this.products.query(
@@ -331,12 +352,12 @@ export class ProductsService {
         `SELECT coalesce(min(p.price), 0)::int AS min, coalesce(max(p.price), 0)::int AS max ${active}`,
       ),
     ]);
-    const value: Facets = { categories, brands, colours, priceRange: range[0] };
-    this.facetsCache = { value, expiresAt: Date.now() + FACETS_TTL_MS };
-    return value;
+    return { categories, brands, colours, priceRange: range[0] };
   }
 
-  clearFacetsCache(): void {
+  /** Call after products change, so the shop does not show old results. */
+  async clearCache(): Promise<void> {
     this.facetsCache = null;
+    await this.cache.invalidate(CACHE_GROUP);
   }
 }

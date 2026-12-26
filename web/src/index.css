@@ -145,6 +145,8 @@ html.lenis body {
 /* Leaflet: paper-toned tiles, our fonts, quiet controls. */
 .leaflet-container {
   @apply font-sans;
+  /* Leaflet uses z-index up to 1000; keep that inside the map so menus can open over it. */
+  isolation: isolate;
   background: var(--color-sand);
 }
 .kapra-map .leaflet-tile-pane {

@@ -21,6 +21,8 @@ export interface MapMarker {
  */
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+/** OpenStreetMap blocks requests that do not say which site they come from; the API's security headers hide it. */
+const TILE_REFERRER = 'strict-origin-when-cross-origin';
 
 /** Pins are plain HTML (divIcon), so they can use our fonts, colours and CSS animation. */
 function pinIcon(marker: MapMarker, active: boolean): L.DivIcon {
@@ -105,7 +107,7 @@ export function MapView({
 
   return (
     <MapContainer center={[center.lat, center.lng]} zoom={zoom} scrollWheelZoom className={cn('kapra-map h-full w-full', className)} zoomControl>
-      <TileLayer url={TILES} attribution={ATTRIBUTION} maxZoom={19} />
+      <TileLayer url={TILES} attribution={ATTRIBUTION} maxZoom={19} referrerPolicy={TILE_REFERRER} />
       {me && radiusKm && (
         <Circle
           center={[me.lat, me.lng]}
@@ -143,7 +145,7 @@ export function PinPicker({
   const point = value ?? ISLAMABAD;
   return (
     <MapContainer center={[point.lat, point.lng]} zoom={value ? 15 : 11} scrollWheelZoom className={cn('kapra-map h-64 w-full rounded-2xl', className)}>
-      <TileLayer url={TILES} attribution={ATTRIBUTION} maxZoom={19} />
+      <TileLayer url={TILES} attribution={ATTRIBUTION} maxZoom={19} referrerPolicy={TILE_REFERRER} />
       <ClickToPlace onChange={onChange} />
       {value && (
         <>

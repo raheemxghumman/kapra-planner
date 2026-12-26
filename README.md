@@ -580,7 +580,8 @@ REST under `/api/v1`, documented with **Swagger at `/api/docs`**.
 |---|---|---|
 | Frontend | **React 19**, Vite 8, TypeScript, React Router | Course stack; fast builds |
 | Styling and motion | **Tailwind CSS v4** with our own design tokens, **Motion**, **React Three Fiber**, Lenis | Editorial look, 3D scenes and smooth page transitions |
-| State | Context API + custom hooks (`useApi`, `useAction`, `useForm`, `useRealtimeEvent`) | Small shared state; no Redux needed |
+| State | **Redux Toolkit** (the shopping cart, `web/src/store`), Context API (login, socket, toasts, saved pieces) + custom hooks (`useApi`, `useAction`, `useForm`, `useRealtimeEvent`) | The cart has many actions used on four screens; Context suits values that change rarely |
+| Cache | **Redis** (optional, `REDIS_URL`): catalogue cache and the Bloom filter of registered emails | Repeat searches skip PostgreSQL; the app still works without it |
 | Backend | **NestJS 12** (ES modules), TypeORM, class-validator, Swagger | Modules, dependency injection, guards, pipes, interceptors |
 | Database | **PostgreSQL 17** on Supabase | Relational data, arrays, JSONB, row level security |
 | Real time | **Socket.IO** | Notifications, chat, live statuses |

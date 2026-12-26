@@ -1,7 +1,7 @@
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useNavigate } from 'react-router';
-import { MAX_PER_LINE } from '../../context/cart-context';
+import { MAX_PER_LINE } from '../../store/cartSlice';
 import { useCart } from '../../hooks/useCart';
 import { FREE_SHIPPING_FROM } from '../../types/orders';
 import { formatPrice, imageUrl } from '../../utils/format';

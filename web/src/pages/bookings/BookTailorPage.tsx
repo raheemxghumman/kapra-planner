@@ -100,7 +100,8 @@ export function BookTailorPage() {
       </h1>
 
       <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
-        <div className="space-y-5">
+        {/* min-w-0: the row of days scrolls inside the column instead of pushing the summary off screen. */}
+        <div className="min-w-0 space-y-5">
           <Step number={1} title="What do you need?">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {t.services.map((item) => (

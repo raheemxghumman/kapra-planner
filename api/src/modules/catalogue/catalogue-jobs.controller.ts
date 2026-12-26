@@ -35,7 +35,7 @@ abstract class SyncStarter {
     }
     void this.syncService
       .syncAll()
-      .then(() => this.productsService.clearFacetsCache())
+      .then(() => this.productsService.clearCache())
       .catch((error: Error) => this.logger.error(`Background sync failed: ${error.message}`));
     return { started: true, message: 'Catalogue sync started' };
   }
