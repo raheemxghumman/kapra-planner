@@ -109,8 +109,8 @@ export class EnvironmentVariables {
   EMAIL_FROM = '';
 
   /**
-   * Optional Redis, e.g. redis://localhost:6379. Holds the Bloom filter of registered emails.
-   * Empty means no Redis: everything still works, sign-up just always asks PostgreSQL.
+   * Optional Redis, e.g. redis://localhost:6379. Holds the Bloom filter of registered emails
+   * and the catalogue cache. Empty means no Redis: everything still works from PostgreSQL.
    */
   @IsString()
   REDIS_URL = '';

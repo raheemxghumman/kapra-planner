@@ -149,7 +149,7 @@ export class BrandPanelService {
   async setVisibility(userId: string, id: string, hidden: boolean): Promise<Product> {
     const product = await this.ownProduct(userId, id);
     await this.products.update(product.id, { hiddenByBrand: hidden });
-    this.productsService.clearFacetsCache();
+    await this.productsService.clearCache();
     return Object.assign(product, { hiddenByBrand: hidden });
   }
 
@@ -198,7 +198,7 @@ export class BrandPanelService {
         ),
       }),
     );
-    this.productsService.clearFacetsCache();
+    await this.productsService.clearCache();
     return product;
   }
 
@@ -208,7 +208,7 @@ export class BrandPanelService {
       throw new BadRequestException('This product comes from your shop feed; edit it in your shop');
     Object.assign(product, dto);
     await this.products.save(product);
-    this.productsService.clearFacetsCache();
+    await this.productsService.clearCache();
     return product;
   }
 
@@ -227,7 +227,7 @@ export class BrandPanelService {
       images: product.images,
       hiddenByBrand: product.hiddenByBrand,
     });
-    this.productsService.clearFacetsCache();
+    await this.productsService.clearCache();
     return product;
   }
 
@@ -236,7 +236,7 @@ export class BrandPanelService {
     if (product.externalId)
       throw new BadRequestException('Hide feed products instead of deleting them');
     await this.products.delete(product.id);
-    this.productsService.clearFacetsCache();
+    await this.productsService.clearCache();
   }
 
   // ---- Analytics ----
