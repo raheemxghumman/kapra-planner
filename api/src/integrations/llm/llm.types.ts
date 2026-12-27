@@ -36,6 +36,8 @@ export interface ChatRequest {
   tier: ModelTier;
   messages: ChatMessage[];
   tools?: ToolDefinition[];
+  /** Name of the tool the model must call now; without it the model chooses. */
+  mustCall?: string;
   /** Force a JSON object answer (no tools). */
   json?: boolean;
   temperature?: number;

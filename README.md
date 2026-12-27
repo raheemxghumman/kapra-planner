@@ -5,7 +5,7 @@
 **Plan it. Try it. Get it stitched.**
 An AI stylist for Pakistani fashion with virtual try-on, ranked local tailors, Stripe payments, live order tracking and chat.
 
-[**Live app**](https://kapra-planner-app.alternatefutures.ai) ·
+[**Live app**](https://kapra-planner-1-app.alternatefutures.ai) ·
 CS-301 Full Stack Web Development · Air University Islamabad · Fall 2026 ·
 Deployed on **Alternate Clouds**
 
@@ -18,6 +18,8 @@ Deployed on **Alternate Clouds**
 ![NestJS](https://img.shields.io/badge/NestJS_12-E0234E?style=for-the-badge&logo=nestjs&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL_17-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
 ![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white)
+![Redux](https://img.shields.io/badge/Redux_Toolkit-764ABC?style=for-the-badge&logo=redux&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-FF4438?style=for-the-badge&logo=redis&logoColor=white)
 ![Socket.IO](https://img.shields.io/badge/Socket.IO-010101?style=for-the-badge&logo=socketdotio&logoColor=white)
 ![Stripe](https://img.shields.io/badge/Stripe_(test)-635BFF?style=for-the-badge&logo=stripe&logoColor=white)
 ![Groq](https://img.shields.io/badge/Groq_LLM-F55036?style=for-the-badge&logoColor=white)
@@ -74,13 +76,13 @@ Kapra puts the whole journey in one place, for four kinds of users.
 | 🏷️ | **Brand** | Catalogue synced every night from their shop feed · hide pieces, stock per size, hand-listed pieces · store locations on the map · orders with tracking numbers · 30-day sales and interest analytics |
 | 🛡️ | **Admin** | Platform stats · approve or suspend accounts · link brand accounts to their brands · run the catalogue sync · moderate reviews flagged by the language model |
 
-**By the numbers:** about **5,000 products** from **12 Pakistani brands**, **19 tailor shops** across Islamabad, Rawalpindi, Lahore and Karachi, **368 reviews** scored by a pre-trained language model, **72 automated tests**.
+**By the numbers:** about **5,000 products** from **12 Pakistani brands**, **19 tailor shops** across Islamabad, Rawalpindi, Lahore and Karachi, **368 reviews** scored by a pre-trained language model, **213 automated tests**.
 
 ---
 
 ## Try it
 
-> **Live:** **https://kapra-planner-app.alternatefutures.ai**
+> **Live:** **https://kapra-planner-1-app.alternatefutures.ai**
 
 | Role | Email | Password |
 |---|---|---|
@@ -96,7 +98,7 @@ Kapra puts the whole journey in one place, for four kinds of users.
 
 1. Log in as the **customer** → **AI stylist** → pick *Wedding*, Rs 15,000, a colour or two → **Style me**.
 2. **Save** a look, then press **Try on** and upload a full-length photo.
-3. Press **Get it stitched** → choose a tailor on the map → book and pay with the test card.
+3. Press **Get it stitched** → choose **Kapra Demo Tailors** (the shop of the demo tailor account) → book and pay with the test card.
 4. Log in as the **tailor** in another browser → accept the booking → **Start stitching** → **Mark ready**. The customer's timeline, notifications and chat update live.
 5. Back as the customer → **I received it** → leave a review. The tailor's score updates immediately.
 
@@ -130,7 +132,7 @@ Colour key: 🟫 **browser** · 🟩 **our server** · 🟦 **data** · 🟧 **A
 flowchart LR
   subgraph Browser["Browser · React 19 + Vite"]
     UI["Pages and studios<br/>React Router · Motion · R3F"]
-    CTX["Context: Auth · Realtime<br/>Cart · Wishlist · Toasts"]
+    CTX["Redux Toolkit: cart<br/>Context: Auth · Realtime · Wishlist · Toasts"]
   end
 
   subgraph Server["One container on Alternate Clouds"]
@@ -141,6 +143,7 @@ flowchart LR
 
   DB[("PostgreSQL 17<br/>Supabase")]
   IMG[("Cloudinary<br/>photos and results")]
+  REDIS[("Redis · Upstash<br/>catalogue cache · Bloom filter")]
 
   GROQ["Groq LLM<br/>gpt-oss-120b · 20b"]
   HF["Hugging Face Spaces<br/>IDM-VTON · Leffa"]
@@ -156,6 +159,7 @@ flowchart LR
   UI -->|map tiles| OSM
   API --> DB
   API --> IMG
+  API -->|cache-aside| REDIS
   API -->|tool calling| GROQ
   API -->|try-on jobs| HF
   API -->|checkout, refunds| STRIPE
@@ -171,7 +175,7 @@ flowchart LR
   classDef job fill:#2B2926,stroke:#2B2926,color:#F4F1EA,stroke-width:1.5px
   class UI,CTX client
   class STATIC,API,WS server
-  class DB,IMG data
+  class DB,IMG,REDIS data
   class GROQ,HF ai
   class STRIPE,OSM,FEEDS ext
   class JOBS job
@@ -260,13 +264,14 @@ sequenceDiagram
   C->>W: Occasion, budget, colours, notes
   W->>S: POST /stylist/requests
   S->>DB: Style profile, sizes, disliked pieces
-  loop Up to 8 turns
+  loop Up to 4 searches
     S->>L: Conversation + 2 tools
     L-->>S: call searchProducts(categories, maxPrice, colours)
     S->>DB: Real SQL search: in stock, in budget, ranked by match
     DB-->>S: Products with sizes in stock
     S-->>L: Product facts (ids, colours, fabric, price)
   end
+  S->>L: Searching is finished, submit now
   L-->>S: call submitOutfits(looks)
   S->>S: validateOutfit(): ids came from search? complete look? one per slot? within budget?
   alt Problems found
@@ -279,7 +284,8 @@ sequenceDiagram
 ```
 
 - The model **can only pick products our search returned**; anything else is rejected and sent back as an error, so it cannot invent items.
-- `KeyPool` rotates four Groq keys and rests a key that hits a rate limit.
+- The model may search **four times**; then the server makes it submit. This keeps each request inside Groq's free limit of 8,000 tokens per minute.
+- `KeyPool` rotates four Groq keys and rests a key that hits a rate limit. If every key is resting for `gpt-oss-120b`, the smaller `gpt-oss-20b` answers instead, and the rule-based stylist is the last resort.
 - Disliked looks are remembered and those pieces are left out next time.
 
 ### 2. Virtual try-on (background job + provider chain)
@@ -581,16 +587,17 @@ REST under `/api/v1`, documented with **Swagger at `/api/docs`**.
 | Frontend | **React 19**, Vite 8, TypeScript, React Router | Course stack; fast builds |
 | Styling and motion | **Tailwind CSS v4** with our own design tokens, **Motion**, **React Three Fiber**, Lenis | Editorial look, 3D scenes and smooth page transitions |
 | State | **Redux Toolkit** (the shopping cart, `web/src/store`), Context API (login, socket, toasts, saved pieces) + custom hooks (`useApi`, `useAction`, `useForm`, `useRealtimeEvent`) | The cart has many actions used on four screens; Context suits values that change rarely |
-| Cache | **Redis** (optional, `REDIS_URL`): catalogue cache and the Bloom filter of registered emails | Repeat searches skip PostgreSQL; the app still works without it |
+| Cache | **Redis** on Upstash (optional, `REDIS_URL`), through `ioredis`: catalogue cache and the Bloom filter of registered emails | Repeat searches skip PostgreSQL; the app still works without it |
 | Backend | **NestJS 12** (ES modules), TypeORM, class-validator, Swagger | Modules, dependency injection, guards, pipes, interceptors |
 | Database | **PostgreSQL 17** on Supabase | Relational data, arrays, JSONB, row level security |
+| Requests | **axios** with interceptors (`web/src/api/http.ts`) | Adds the access token and refreshes it once when it expires |
 | Real time | **Socket.IO** | Notifications, chat, live statuses |
 | AI | **Groq** (`gpt-oss-120b` stylist, `gpt-oss-20b` tagging) · **FASHN VTON v1.5 / IDM-VTON / Leffa** on Hugging Face · **segformer_b2_clothes** (cut-outs) · **MediaPipe Pose + segmenter** (live AR, in the browser) · **multilingual BERT** via Transformers.js | All free tiers; heavy work kept off the server |
 | Payments | **Stripe Checkout** (test mode, PKR) | Hosted page keeps cards off our server |
 | Maps | **OpenStreetMap** + Leaflet, **Nominatim** geocoding (cached, 1 request/second) | Free and open |
 | Images | **Cloudinary** (signed REST uploads) | Photos, try-on results, galleries |
 | DevOps | Docker, **GitHub Actions** (CI, image build, nightly jobs), **Alternate Clouds** | One-command deploys |
-| Tests and quality | Vitest, Testing Library, oxlint (type-aware), Prettier | 72 tests, zero lint warnings |
+| Tests and quality | Vitest, Testing Library, oxlint (type-aware), Prettier | 213 tests, no lint errors |
 
 ---
 
@@ -604,7 +611,7 @@ kapra-planner/
 │   │   ├── config/               environment validation
 │   │   ├── database/             TypeORM options, migrations, seed scripts
 │   │   ├── integrations/         Groq, key pool, try-on providers, Stripe,
-│   │   │                         Cloudinary, Nominatim, email, brand feeds
+│   │   │                         Cloudinary, Nominatim, Redis, email, brand feeds
 │   │   ├── jobs/                 review sentiment job (pre-trained model)
 │   │   ├── modules/              auth · users · profiles · catalogue · brands ·
 │   │   │                         wishlist · stylist · tryon · tailors · bookings ·
@@ -618,7 +625,8 @@ kapra-planner/
 │   └── src/
 │       ├── api/                  axios clients (single-flight token refresh)
 │       ├── components/           ui kit · map · charts · 3D · outfit board · chat
-│       ├── context/              auth · realtime · cart · wishlist · toasts
+│       ├── context/              auth · realtime · wishlist · toasts
+│       ├── store/                Redux Toolkit store and cart slice
 │       ├── hooks/                useApi · useAction · useRealtimeEvent · ...
 │       ├── layouts/              site · auth · dashboard
 │       └── pages/                landing · shop · tailors · customer · bookings ·
@@ -660,7 +668,7 @@ npm run dev:web                    # http://localhost:5173
 
 ## Testing and CI
 
-- **72 automated tests** (Vitest): the outfit rules, the stylist key pool, the try-on provider chain, the tailor ranking maths, both state machines, auth tokens, the catalogue tagger and more.
+- **213 automated tests** (Vitest; 175 for the API, 38 for the website): the outfit rules, the stylist agent and its backup model, the key pool, the Redis cache and Bloom filter, the Redux cart, the try-on provider chain, the tailor ranking maths, both state machines, auth tokens, the catalogue tagger and more.
 - Business rules are **pure functions** (`validateOutfit`, `nextStatus`, `rankScore`, `runProviderChain`), so they are tested without a database.
 - End-to-end flows were run against the real services: Stripe test payments through the hosted Checkout page, real try-ons, live stylist requests, and all four roles in a browser.
 
@@ -671,7 +679,7 @@ flowchart LR
   P --> IMG["image.yml<br/>Docker build"]
   IMG --> GHCR[("ghcr.io/raheemxghumman/<br/>kapra-planner:&lt;sha&gt;")]
   GHCR --> DEP["acc services deploy<br/>Alternate Clouds"]
-  DEP --> LIVE["kapra-planner-app<br/>.alternatefutures.ai"]
+  DEP --> LIVE["kapra-planner-1-app<br/>.alternatefutures.ai"]
   N["nightly 02:30 PKT"] --> J["jobs.yml<br/>review sentiment · cut-outs · catalogue sync"]
 
   classDef step fill:#DCE3CF,stroke:#4F5A3A,color:#2B2926
@@ -688,14 +696,14 @@ flowchart LR
 
 ## Deployment on Alternate Clouds
 
-Kapra runs as **one Docker container** on Alternate Clouds (project `kapra-planner`, 1 CPU, 1 GB, pay as you go) at **https://kapra-planner-app.alternatefutures.ai**.
+Kapra runs as **one Docker container** on Alternate Clouds (project `kapra-planner`, 1 CPU, 1 GB, with a spending limit) at **https://kapra-planner-1-app.alternatefutures.ai**.
 
 1. A push to `main` runs `image.yml`, which builds `ghcr.io/raheemxghumman/kapra-planner:<commit sha>`.
 2. Deploy that tag:
    ```bash
    acc services deploy kapra-planner \
      --image ghcr.io/raheemxghumman/kapra-planner:<sha> \
-     --cpu 1 --memory 1Gi --spend payg -y
+     --cpu 1 --memory 1Gi --spend budget --budget-total 5 -y
    ```
 3. Configuration lives in the service's environment variables (`acc services env list kapra-planner`). No secrets are in the repository or the image.
 
@@ -732,7 +740,7 @@ Animations respect the system's **reduced motion** setting.
 | Live AR try-on is a flat overlay (sleeves do not follow raised arms); Western wear only | Bend sleeves along the arm points |
 | Roman Urdu reviews are scored less reliably | Fine-tune the sentiment model on Roman Urdu reviews |
 | Brands without a linked account are catalogue only (buy on their site) | Onboard brands as partners |
-| `kapra-planner-app.alternatefutures.ai` address | A custom domain once Alternate Clouds supports it |
+| `kapra-planner-1-app.alternatefutures.ai` address | A custom domain once Alternate Clouds supports it |
 
 ---
 

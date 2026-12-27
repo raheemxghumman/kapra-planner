@@ -16,8 +16,18 @@ import {
 } from './stylist.types.js';
 
 const MAX_TURNS = 8;
-const MAX_SEARCHES = 8;
+/** Main pieces, shoes, dupattas and one more. Every search makes the next request longer. */
+const MAX_SEARCHES = 4;
 const MAX_FIX_ATTEMPTS = 1;
+/** Groq reserves these tokens from the minute limit before it answers, so keep them small. */
+const SEARCH_TOKENS = 1_000;
+const SUBMIT_TOKENS = 2_000;
+
+const SUBMIT_NOW: ChatMessage = {
+  role: 'user',
+  content:
+    'Searching is finished. Call submitOutfits now with 2 or 3 complete outfits made from the products above.',
+};
 
 const WEARABLE = Object.values(ProductCategory).filter((category) => slotOf(category) !== null);
 
@@ -104,10 +114,11 @@ const TOOLS: ToolDefinition[] = [
 function systemPrompt(context: StylistContext): string {
   return `You are Kapra's personal stylist for Pakistani fashion. Build 2 or 3 complete, different outfits.
 Rules:
-- Use searchProducts to find real pieces. Only use productIds that searchProducts returned.
+- Use searchProducts to find real pieces, at most ${MAX_SEARCHES} searches in total: main pieces first, then shoes, then dupattas or accessories. Only use productIds that searchProducts returned.
 - A complete outfit is EITHER one full look (category suit, dress or unstitched) with optional dupatta/shawl, shoes and up to 2 accessories, OR a top (kurta/top) plus a bottom (trousers) with optional dupatta, outerwear, shoes and accessories.
 - Never combine a full look with separate trousers or a separate top. Never repeat a kind of piece.
 - Each outfit's total price must be at most Rs ${context.budget}. Prefer using most of the budget on the main piece.
+- Add shoes, and a dupatta for eastern women's looks, when the budget allows.
 - Make the outfits different from each other (different brands, colours or silhouettes).
 - Write reasons only from the colours, fabric and occasions in the product data. Do not invent details.
 - Finish by calling submitOutfits exactly once.${context.anchor ? `\n- Every outfit MUST include product ${context.anchor.id} ("${context.anchor.title}") and be built around it.` : ''}`;
@@ -179,12 +190,15 @@ export class StylistAgentService {
     let bestSoFar: BuiltOutfit[] = [];
 
     for (let turn = 0; turn < MAX_TURNS; turn++) {
+      // After the last search the model may only submit; otherwise it can search until time is up.
+      const mustSubmit = searches >= MAX_SEARCHES || turn >= MAX_TURNS - 2;
       const reply = await this.llm.chat({
         tier: 'smart',
-        messages,
+        messages: mustSubmit ? [...messages, SUBMIT_NOW] : messages,
         tools: TOOLS,
+        mustCall: mustSubmit ? 'submitOutfits' : undefined,
         temperature: 0.5,
-        maxTokens: 3_000,
+        maxTokens: mustSubmit ? SUBMIT_TOKENS : SEARCH_TOKENS,
       });
       messages.push({
         role: 'assistant',

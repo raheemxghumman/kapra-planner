@@ -15,12 +15,16 @@ const MODELS: Record<ModelTier, string> = {
 const REQUEST_TIMEOUT_MS = 45_000;
 
 class GroqHttpError extends Error {
+  /** The model wrote an invalid tool call. Asking again normally works. */
+  readonly badToolCall: boolean;
+
   constructor(
     readonly status: number,
     readonly retryAfterSeconds: number | undefined,
     body: string,
   ) {
     super(`Groq answered ${status}: ${body.slice(0, 300)}`);
+    this.badToolCall = status === 400 && body.includes('tool_use_failed');
   }
 }
 
@@ -28,12 +32,18 @@ class GroqHttpError extends Error {
 @Injectable()
 export class GroqClient implements LlmClient {
   private readonly logger = new Logger(GroqClient.name);
-  private readonly keys: KeyPool;
+  /** Groq counts limits per key and per model, so each model has its own pool. */
+  private readonly pools: Record<ModelTier, KeyPool>;
 
   constructor(config: ConfigService<EnvironmentVariables, true>) {
-    this.keys = new KeyPool({
-      name: 'Groq',
-      keys: config.get('GROQ_API_KEYS', { infer: true }),
+    const keys = config.get('GROQ_API_KEYS', { infer: true });
+    this.pools = { smart: this.createPool('smart', keys), fast: this.createPool('fast', keys) };
+  }
+
+  private createPool(tier: ModelTier, keys: string[]): KeyPool {
+    return new KeyPool({
+      name: `Groq ${tier}`,
+      keys,
       isQuotaError: (error) => error instanceof GroqHttpError && error.status === 429,
       retryAfterMs: (error) =>
         error instanceof GroqHttpError && error.retryAfterSeconds
@@ -42,43 +52,57 @@ export class GroqClient implements LlmClient {
     });
   }
 
+  /** When every key is resting for the smart model, the fast model answers instead. */
   async chat(request: ChatRequest): Promise<ChatMessage> {
+    const tiers: ModelTier[] = request.tier === 'smart' ? ['smart', 'fast'] : ['fast'];
+    for (const tier of tiers) {
+      try {
+        return await this.ask(tier, request).catch((error: unknown) => {
+          if (error instanceof GroqHttpError && error.badToolCall) return this.ask(tier, request);
+          throw error;
+        });
+      } catch (error) {
+        if (!(error instanceof AllKeysExhaustedError)) throw error;
+        this.logger.warn(error.message);
+      }
+    }
+    throw new ServiceUnavailableException(
+      'The AI service is busy right now. Please try again in a minute.',
+    );
+  }
+
+  private ask(tier: ModelTier, request: ChatRequest): Promise<ChatMessage> {
     const body = {
-      model: MODELS[request.tier],
+      model: MODELS[tier],
       messages: request.messages,
       tools: request.tools,
+      tool_choice: request.mustCall
+        ? { type: 'function', function: { name: request.mustCall } }
+        : undefined,
+      // A forced call only writes down the result; long reasoning would cut the answer short.
+      reasoning_effort: request.mustCall ? 'low' : undefined,
       response_format: request.json ? { type: 'json_object' } : undefined,
       temperature: request.temperature ?? 0.3,
       max_completion_tokens: request.maxTokens ?? 2_000,
     };
 
-    try {
-      return await this.keys.run(async (apiKey) => {
-        const response = await fetch(GROQ_URL, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
-        if (!response.ok) {
-          const retryAfter = Number(response.headers.get('retry-after'));
-          throw new GroqHttpError(
-            response.status,
-            Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
-            await response.text(),
-          );
-        }
-        const data = (await response.json()) as { choices: { message: ChatMessage }[] };
-        return data.choices[0].message;
+    return this.pools[tier].run(async (apiKey) => {
+      const response = await fetch(GROQ_URL, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
-    } catch (error) {
-      if (error instanceof AllKeysExhaustedError) {
-        this.logger.warn(error.message);
-        throw new ServiceUnavailableException(
-          'The AI service is busy right now. Please try again in a minute.',
+      if (!response.ok) {
+        const retryAfter = Number(response.headers.get('retry-after'));
+        throw new GroqHttpError(
+          response.status,
+          Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
+          await response.text(),
         );
       }
-      throw error;
-    }
+      const data = (await response.json()) as { choices: { message: ChatMessage }[] };
+      return data.choices[0].message;
+    });
   }
 }
