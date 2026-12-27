@@ -222,3 +222,11 @@ Short notes per module: what it does, how a request flows, where the code is, an
 - **Q: What if Redis is down?** The error is caught and the query runs on PostgreSQL. Nobody sees an error.
 - **Q: Can a customer pay an old price?** No. Checkout reads price and stock from PostgreSQL again.
 - **Q: Is Redis the same as Redux?** No. Redis is a store on the server shared by all users; Redux holds one user's screen state in the browser.
+
+### Deleting an account, editing a stylist request, earnings, CSV
+- **Q: Why not simply `DELETE FROM users`?** Other tables point to the user with ON DELETE CASCADE, so the tailor's bookings and the payment records would disappear too. We delete the personal tables and wipe the user row (`account.service.ts`).
+- **Q: Why 400 and not 401 for a wrong password there?** The website treats 401 as "session expired" and would try to refresh or log out.
+- **Q: What if the customer still has a paid booking?** 409 with the number of open bookings and orders; they must be finished or cancelled first. The check runs again inside the transaction.
+- **Editing a request:** `StylistService.updateRequest` makes the new looks first, then swaps them in one transaction. Old looks get `replaced_at` and are hidden, not deleted, so dislikes still count.
+- **Earnings:** SQL groups finished bookings by month in Pakistan time; `generate_series` adds the months with no work, so the chart always has six bars.
+- **CSV injection:** Excel runs a cell that starts with `=`; `toCsv` puts a `'` in front of such text.
