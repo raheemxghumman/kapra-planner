@@ -27,6 +27,15 @@ import { TailorsService, type PublicReview } from './tailors.service.js';
 
 const MAX_GALLERY = 8;
 
+export interface TailorEarnings {
+  /** Rupees from all finished bookings. */
+  earned: number;
+  /** Rupees of paid bookings that are not finished yet. */
+  inProgress: number;
+  monthly: { month: string; total: number; bookings: number }[];
+  services: { name: string; total: number; bookings: number }[];
+}
+
 /** The tailor's own side: shop profile, services, gallery and replies to reviews. */
 @Injectable()
 export class TailorPanelService {
@@ -72,6 +81,7 @@ export class TailorPanelService {
       specialities: dto.specialities,
       turnaroundDays: dto.turnaroundDays,
       homeVisits: dto.homeVisits,
+      openingHours: dto.openingHours || null,
     });
     await this.tailors.save(tailor);
     return (await this.findOwn(userId))!;
@@ -96,6 +106,44 @@ export class TailorPanelService {
     let slug = base;
     for (let n = 2; await this.tailors.existsBy({ slug }); n++) slug = `${base}-${n}`;
     return slug;
+  }
+
+  // ---- Earnings ----
+
+  /**
+   * Money from finished bookings per month (last 6 months, Pakistan time), which services earn
+   * most, and paid bookings that are not finished yet. Refunded bookings never count.
+   */
+  async earnings(userId: string): Promise<TailorEarnings> {
+    const { id } = await this.requireOwn(userId);
+    const [monthly, services, totals] = await Promise.all([
+      this.tailors.query(
+        `SELECT to_char(m.month, 'YYYY-MM') AS month, COALESCE(sum(b.price), 0)::int AS total,
+                count(b.id)::int AS bookings
+         FROM generate_series(
+                date_trunc('month', now() AT TIME ZONE 'Asia/Karachi') - interval '5 months',
+                date_trunc('month', now() AT TIME ZONE 'Asia/Karachi'),
+                interval '1 month') AS m(month)
+         LEFT JOIN bookings b ON b.tailor_id = $1 AND b.status = 'completed'
+           AND date_trunc('month', b.completed_at AT TIME ZONE 'Asia/Karachi') = m.month
+         GROUP BY m.month ORDER BY m.month`,
+        [id],
+      ),
+      this.tailors.query(
+        `SELECT service_name AS name, sum(price)::int AS total, count(*)::int AS bookings
+         FROM bookings WHERE tailor_id = $1 AND status = 'completed'
+         GROUP BY service_name ORDER BY total DESC LIMIT 5`,
+        [id],
+      ),
+      this.tailors.query(
+        `SELECT COALESCE(sum(price) FILTER (WHERE status = 'completed'), 0)::int AS earned,
+                COALESCE(sum(price) FILTER
+                  (WHERE status IN ('requested', 'accepted', 'in_progress', 'ready')), 0)::int AS "inProgress"
+         FROM bookings WHERE tailor_id = $1`,
+        [id],
+      ),
+    ]);
+    return { ...totals[0], monthly, services };
   }
 
   // ---- Services ----

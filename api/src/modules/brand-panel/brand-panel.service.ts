@@ -9,6 +9,7 @@ import {
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, IsNull, Repository } from 'typeorm';
 import { paginate, type Paginated } from '../../common/dto/pagination.dto.js';
+import { toCsv } from '../../common/utils/csv.js';
 import { GEOCODER, type Geocoder } from '../../integrations/geocoding/geocoder.types.js';
 import { locateAddress } from '../../integrations/geocoding/locate-address.js';
 import {
@@ -89,6 +90,7 @@ export class BrandPanelService {
         city: dto.city,
         lat,
         lng,
+        openingHours: dto.openingHours || null,
       }),
     );
   }
@@ -99,7 +101,14 @@ export class BrandPanelService {
     if (!store) throw new NotFoundException('Store not found');
     const moved = store.address !== dto.address || store.city !== dto.city;
     const { lat, lng } = dto.lat !== undefined || moved ? await this.locate(dto) : store;
-    Object.assign(store, { name: dto.name, address: dto.address, city: dto.city, lat, lng });
+    Object.assign(store, {
+      name: dto.name,
+      address: dto.address,
+      city: dto.city,
+      lat,
+      lng,
+      openingHours: dto.openingHours || null,
+    });
     return this.stores.save(store);
   }
 
@@ -290,6 +299,71 @@ export class BrandPanelService {
       interest: interest[0],
       catalogue: catalogue[0],
     };
+  }
+
+  /** The last 30 days, one row per product, as a CSV file for Excel or Google Sheets. */
+  async analyticsCsv(userId: string): Promise<string> {
+    const brand = await this.requireOwn(userId);
+    const rows: {
+      title: string;
+      category: string;
+      price: number;
+      saves: number;
+      picks: number;
+      tryOns: number;
+      units: number;
+      revenue: number;
+    }[] = await this.dataSource.query(
+      `WITH mine AS (SELECT id, title, category, price FROM products WHERE brand_id = $1),
+       since AS (SELECT current_date - 29 AS day),
+       saves AS (
+         SELECT product_id, count(*)::int AS n FROM saved_products, since
+         WHERE created_at >= day GROUP BY product_id),
+       picks AS (
+         SELECT product_id, count(*)::int AS n FROM outfit_items, since
+         WHERE suggestion_id IS NOT NULL AND created_at >= day GROUP BY product_id),
+       tries AS (
+         SELECT product_id, count(*)::int AS n FROM try_ons, since
+         WHERE created_at >= day GROUP BY product_id),
+       sales AS (
+         SELECT i.product_id, sum(i.quantity)::int AS units,
+                sum(i.quantity * i.unit_price)::int AS revenue
+         FROM since, order_items i JOIN orders o ON o.id = i.order_id
+         WHERE o.brand_id = $1 AND o.status IN ('paid','shipped','delivered') AND o.paid_at >= day
+         GROUP BY i.product_id)
+       SELECT m.title, m.category, m.price, COALESCE(saves.n, 0) AS saves,
+              COALESCE(picks.n, 0) AS picks, COALESCE(tries.n, 0) AS "tryOns",
+              COALESCE(sales.units, 0) AS units, COALESCE(sales.revenue, 0) AS revenue
+       FROM mine m
+       LEFT JOIN saves ON saves.product_id = m.id
+       LEFT JOIN picks ON picks.product_id = m.id
+       LEFT JOIN tries ON tries.product_id = m.id
+       LEFT JOIN sales ON sales.product_id = m.id
+       ORDER BY revenue DESC, picks DESC, saves DESC, m.title`,
+      [brand.id],
+    );
+    return toCsv(
+      [
+        'Product',
+        'Category',
+        'Price (Rs)',
+        'Wishlist saves',
+        'AI stylist picks',
+        'Try-ons',
+        'Units sold',
+        'Revenue (Rs)',
+      ],
+      rows.map((row) => [
+        row.title,
+        row.category,
+        row.price,
+        row.saves,
+        row.picks,
+        row.tryOns,
+        row.units,
+        row.revenue,
+      ]),
+    );
   }
 
   /** Brands without an owner, for the admin's "link brand" list. */
