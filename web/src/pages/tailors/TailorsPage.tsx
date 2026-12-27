@@ -1,4 +1,4 @@
-import { Crosshair, Info, Search, Store } from 'lucide-react';
+import { Clock, Crosshair, Info, MapPin, Search, Store } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -10,7 +10,7 @@ import { Tabs } from '../../components/ui/Tabs';
 import { useApi } from '../../hooks/useApi';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useToast } from '../../hooks/useToast';
-import { SPECIALITY_LABEL, type TailorSort, type TailorSpeciality } from '../../types/tailors';
+import { SPECIALITY_LABEL, type StorePin, type TailorSort, type TailorSpeciality } from '../../types/tailors';
 import { cn } from '../../utils/format';
 import { ISLAMABAD } from '../../utils/geo';
 import { TailorCard } from './TailorCard';
@@ -42,6 +42,8 @@ export function TailorsPage() {
   const [focus, setFocus] = useState<{ lat: number; lng: number; zoom: number } | null>(null);
   const [explain, setExplain] = useState(false);
   const cards = useRef(new Map<string, HTMLAnchorElement>());
+
+  const [openStore, setOpenStore] = useState<StorePin | null>(null);
 
   const query = useDebounce(q);
   const tailors = useApi(
@@ -87,7 +89,10 @@ export function TailorsPage() {
   };
 
   const selectFromMap = (id: string) => {
-    if (id.startsWith('store-')) return;
+    if (id.startsWith('store-')) {
+      setOpenStore(stores.data?.find((store) => `store-${store.id}` === id) ?? null);
+      return;
+    }
     setHovered(id);
     cards.current.get(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
@@ -182,6 +187,22 @@ export function TailorsPage() {
           <MapView markers={markers} activeId={hovered} onSelect={selectFromMap} center={place} zoom={12} focus={focus} radiusKm={radiusKm} fit={false} />
         </section>
       </div>
+
+      <Modal open={Boolean(openStore)} onClose={() => setOpenStore(null)} title={openStore?.name} description={openStore?.brandName}>
+        {openStore && (
+          <div className="space-y-3 text-sm">
+            <p className="flex items-start gap-2">
+              <MapPin size={15} className="mt-0.5 shrink-0 text-muted" /> {openStore.address}, {openStore.city}
+            </p>
+            <p className="flex items-start gap-2">
+              <Clock size={15} className="mt-0.5 shrink-0 text-muted" /> {openStore.openingHours ?? 'Opening hours not given'}
+            </p>
+            <a href={`https://www.google.com/maps/dir/?api=1&destination=${openStore.lat},${openStore.lng}`} target="_blank" rel="noreferrer" className="inline-block pt-1 underline underline-offset-4">
+              Open directions
+            </a>
+          </div>
+        )}
+      </Modal>
 
       <Modal open={explain} onClose={() => setExplain(false)} title="How Kapra picks the best tailor">
         <div className="space-y-4 text-sm leading-relaxed">

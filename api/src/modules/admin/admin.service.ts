@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, ILike, Repository, type FindOptionsWhere } from 'typeorm';
+import { DataSource, ILike, IsNull, Repository, type FindOptionsWhere } from 'typeorm';
 import { paginate, type Paginated } from '../../common/dto/pagination.dto.js';
 import { UserRole } from '../../common/enums/user-role.enum.js';
 import { UserStatus } from '../../common/enums/user-status.enum.js';
@@ -31,7 +31,8 @@ export class AdminService {
   async stats() {
     const count = (sql: string) => this.dataSource.query(sql);
     const [users, bookings, orders, revenue, catalogue, ai, pending, daily] = await Promise.all([
-      count(`SELECT role, status, count(*)::int AS count FROM users GROUP BY role, status`),
+      count(`SELECT role, status, count(*)::int AS count FROM users
+             WHERE deleted_at IS NULL GROUP BY role, status`),
       count(`SELECT status, count(*)::int AS count FROM bookings GROUP BY status`),
       count(`SELECT status, count(*)::int AS count FROM orders GROUP BY status`),
       count(`SELECT purpose, COALESCE(sum(amount), 0)::int AS total, count(*)::int AS count
@@ -60,7 +61,7 @@ export class AdminService {
   }
 
   async listUsers(query: AdminUserQueryDto): Promise<Paginated<User>> {
-    const base: FindOptionsWhere<User> = {};
+    const base: FindOptionsWhere<User> = { deletedAt: IsNull() };
     if (query.role) base.role = query.role;
     if (query.status) base.status = query.status;
     const where = query.q
@@ -81,7 +82,7 @@ export class AdminService {
   /** Approve (active), hold (pending) or suspend a user. Suspending also signs them out. */
   async setUserStatus(adminId: string, id: string, status: UserStatus): Promise<User> {
     if (id === adminId) throw new BadRequestException('You cannot change your own status');
-    const user = await this.users.findOneBy({ id });
+    const user = await this.users.findOneBy({ id, deletedAt: IsNull() });
     if (!user) throw new NotFoundException('User not found');
     if (user.role === UserRole.Admin)
       throw new BadRequestException('Admin accounts cannot be changed here');

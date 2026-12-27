@@ -1,9 +1,9 @@
-import { Bot, History, Wand2, X } from 'lucide-react';
+import { Bot, History, Pencil, Wand2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { getProduct } from '../../../api/catalogue.api';
-import { askStylist, listStylistRequests } from '../../../api/customer.api';
+import { askStylist, editStylistRequest, listStylistRequests } from '../../../api/customer.api';
 import { ColourPicker } from '../../../components/catalogue/ColourPicker';
 import { Button } from '../../../components/ui/Button';
 import { ErrorNote } from '../../../components/ui/Feedback';
@@ -40,23 +40,41 @@ export function StylistPage() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<StylistRequest | null>(null);
 
+  /** The request being changed; null while a new one is written. */
+  const [editing, setEditing] = useState<StylistRequest | null>(null);
+
+  const startEditing = (request: StylistRequest) => {
+    setEditing(request);
+    setOccasion(request.occasion);
+    setBudget(request.budget);
+    setStyle(request.style ?? 'profile');
+    setColours(request.colours);
+    setNotes(request.notes ?? '');
+    setError(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const submit = async () => {
+    const previous = result;
     setRunning(true);
     setError(null);
     setResult(null);
     try {
-      const request = await askStylist({
+      const input = {
         occasion,
         budget,
         style: style === 'profile' ? undefined : style,
         colours: colours.length ? colours : undefined,
         notes: notes.trim() || undefined,
         anchorProductId: anchorId ?? undefined,
-      });
-      setResult(request);
+      };
+      setResult(editing ? await editStylistRequest(editing.id, input) : await askStylist(input));
+      setEditing(null);
       history.reload();
     } catch (caught) {
       setError(getErrorMessage(caught));
+      // A failed edit changes nothing on the server, so the old looks come back.
+      if (editing) setResult(previous);
     } finally {
       setRunning(false);
     }
@@ -74,6 +92,16 @@ export function StylistPage() {
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[360px_1fr]">
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="space-y-6 rounded-[24px] border border-hairline bg-card p-6">
+            {editing && (
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-paper p-3 text-sm">
+                <span>
+                  Editing: {labelOf(editing.occasion)} · {formatPrice(editing.budget)}
+                </span>
+                <button type="button" onClick={() => setEditing(null)} className="text-muted underline underline-offset-4 hover:text-ink">
+                  Cancel
+                </button>
+              </div>
+            )}
             <AnimatePresence>
               {anchor.data && (
                 <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="flex items-center gap-3 rounded-2xl bg-paper p-3">
@@ -104,7 +132,7 @@ export function StylistPage() {
             <ColourPicker label="Colours (optional)" value={colours} onChange={setColours} />
             <TextAreaField label="Anything else?" value={notes} maxLength={300} onChange={(event) => setNotes(event.target.value)} placeholder="e.g. mehndi, light fabric, modest" />
             <Button size="lg" className="w-full" onClick={submit} loading={running}>
-              <Wand2 size={16} /> {running ? 'Styling…' : 'Style me'}
+              <Wand2 size={16} /> {running ? 'Styling…' : editing ? 'Update my looks' : 'Style me'}
             </Button>
           </div>
         </aside>
@@ -125,7 +153,13 @@ export function StylistPage() {
                     {result.suggestions.length} looks for {labelOf(result.occasion).toLowerCase()} · {formatPrice(result.budget)}
                     {result.durationMs && ` · ${(result.durationMs / 1000).toFixed(1)} s`}
                   </span>
+                  {editing?.id !== result.id && (
+                    <Button size="sm" variant="ghost" onClick={() => startEditing(result)}>
+                      <Pencil size={13} /> Edit request
+                    </Button>
+                  )}
                 </div>
+                {error && <ErrorNote message={error} />}
                 {result.suggestions.map((suggestion, index) => (
                   <SuggestionCard key={suggestion.id} suggestion={suggestion} budget={result.budget} index={index} />
                 ))}

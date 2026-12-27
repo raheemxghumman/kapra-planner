@@ -66,7 +66,7 @@ export class BrandsService {
   /** Every store of a verified brand, for the map. */
   stores(): Promise<StorePin[]> {
     return this.brands.manager.query(
-      `SELECT s.id, s.name, s.address, s.city, s.lat, s.lng,
+      `SELECT s.id, s.name, s.address, s.city, s.lat, s.lng, s.opening_hours AS "openingHours",
               b.name AS "brandName", b.slug AS "brandSlug", b.logo_url AS "logoUrl"
        FROM brand_stores s JOIN brands b ON b.id = s.brand_id
        WHERE b.verified ORDER BY b.name, s.name`,

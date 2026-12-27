@@ -154,7 +154,7 @@ export class TailorsService {
       sentimentLabel: review.sentimentLabel,
       reply: review.reply,
       createdAt: review.createdAt,
-      customerName: firstName(review.customer.name),
+      customerName: review.customer.deletedAt ? 'Former customer' : firstName(review.customer.name),
     }));
     return paginate(data, total, query);
   }

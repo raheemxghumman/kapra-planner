@@ -117,6 +117,12 @@ export class TailorPanelController {
     return this.panel.removeService(user.id, id);
   }
 
+  /** Earnings per month from finished bookings. */
+  @Get('earnings')
+  earnings(@CurrentUser() user: User) {
+    return this.panel.earnings(user.id);
+  }
+
   @Get('reviews')
   reviews(@CurrentUser() user: User, @Query() query: PaginationQueryDto) {
     return this.panel.listReviews(user.id, query);

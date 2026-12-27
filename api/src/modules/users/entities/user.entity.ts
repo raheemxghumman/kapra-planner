@@ -38,4 +38,9 @@ export class User extends BaseEntity {
   @Exclude()
   @Column({ name: 'locked_until', type: 'timestamptz', nullable: true })
   lockedUntil: Date | null;
+
+  /** Set when the person deleted the account; the row stays without personal data. */
+  @Exclude()
+  @Column({ name: 'deleted_at', type: 'timestamptz', nullable: true })
+  deletedAt: Date | null;
 }

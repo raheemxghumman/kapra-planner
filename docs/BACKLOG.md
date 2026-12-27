@@ -101,7 +101,7 @@ Lead: **A** = Abdulraheem, **W** = Wania (the other member reviews).
 - [x] T8.4 A: Product orders: `orders`, `order_items`; checkout per brand; stock decrement in a transaction; brand status updates
 - [x] T8.5 W: Booking detail page: `StatusTimeline`, chat box, review form after delivery
 - [x] T8.6 W: Cart (`CartContext`) and checkout; My orders page
-- [ ] T8.7 W: Brand panel orders page; tailor panel reviews and earnings
+- [x] T8.7 W: Brand panel orders page; tailor panel reviews and earnings
 
 ## Week 9 — Admin, analytics, hardening (25 – 31 Dec) · FR-27, FR-34, FR-35, NFR-01 – NFR-12
 

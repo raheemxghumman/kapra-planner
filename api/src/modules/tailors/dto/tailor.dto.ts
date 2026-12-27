@@ -118,6 +118,13 @@ export class UpsertTailorProfileDto {
 
   @IsBoolean()
   homeVisits: boolean;
+
+  /** Free text, e.g. "Mon-Sat, 11 am - 9 pm". An empty value removes it. */
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(120)
+  openingHours?: string;
 }
 
 export class CreateTailorServiceDto {

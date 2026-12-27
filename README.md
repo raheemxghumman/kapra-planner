@@ -71,12 +71,12 @@ Kapra puts the whole journey in one place, for four kinds of users.
 
 | | Role | What they get |
 |:-:|---|---|
-| 🛍️ | **Customer** | **AI stylist** that builds 2–3 complete looks from real, in-stock pieces in their size and budget · **live AR try-on** with the camera · **virtual try-on** on their own photo · saved looks with piece swaps · **tailor map** ranked by reviews · **booking with Stripe**, live tracking and chat · checkout with partner brands |
-| ✂️ | **Tailor** | Shop on the map with a pin, priced services and a gallery · paid booking requests with the customer's measurements and the look to stitch · accept, decline, progress, chat · reply to reviews · their **Kapra score** explained |
-| 🏷️ | **Brand** | Catalogue synced every night from their shop feed · hide pieces, stock per size, hand-listed pieces · store locations on the map · orders with tracking numbers · 30-day sales and interest analytics |
+| 🛍️ | **Customer** | **AI stylist** that builds 2–3 complete looks from real, in-stock pieces in their size and budget · **live AR try-on** with the camera · **virtual try-on** on their own photo · saved looks with piece swaps · **tailor map** ranked by reviews · **booking with Stripe**, live tracking and chat · checkout with partner brands · **edit a stylist request** without starting over · **delete the account** |
+| ✂️ | **Tailor** | Shop on the map with a pin, priced services and a gallery · paid booking requests with the customer's measurements and the look to stitch · accept, decline, progress, chat · reply to reviews · their **Kapra score** explained · **earnings per month** and by service · opening hours |
+| 🏷️ | **Brand** | Catalogue synced every night from their shop feed · hide pieces, stock per size, hand-listed pieces · store locations with opening hours on the map · orders with tracking numbers · 30-day sales and interest analytics with **CSV export** |
 | 🛡️ | **Admin** | Platform stats · approve or suspend accounts · link brand accounts to their brands · run the catalogue sync · moderate reviews flagged by the language model |
 
-**By the numbers:** about **5,000 products** from **12 Pakistani brands**, **19 tailor shops** across Islamabad, Rawalpindi, Lahore and Karachi, **368 reviews** scored by a pre-trained language model, **213 automated tests**.
+**By the numbers:** about **5,000 products** from **12 Pakistani brands**, **19 tailor shops** across Islamabad, Rawalpindi, Lahore and Karachi, **368 reviews** scored by a pre-trained language model, **230 automated tests**.
 
 ---
 
@@ -287,6 +287,7 @@ sequenceDiagram
 - The model may search **four times**; then the server makes it submit. This keeps each request inside Groq's free limit of 8,000 tokens per minute.
 - `KeyPool` rotates four Groq keys and rests a key that hits a rate limit. If every key is resting for `gpt-oss-120b`, the smaller `gpt-oss-20b` answers instead, and the rule-based stylist is the last resort.
 - Disliked looks are remembered and those pieces are left out next time.
+- **Edit request** changes the occasion, budget, style, colours or notes of an earlier request. The new looks are made first and then replace the old ones in one transaction, so if nothing fits the new budget the old looks stay.
 
 ### 2. Virtual try-on (background job + provider chain)
 
@@ -403,6 +404,15 @@ sequenceDiagram
 
 Every browser opens one Socket.IO connection, authenticated with the same access token as the REST API. The server puts it in a private room `user:<id>` and pushes **notifications, chat messages and status changes** there. Clients never choose rooms, so nobody can listen to someone else's booking.
 
+### 6. Deleting an account
+
+`DELETE /me` asks for the password again and is refused while a paid booking or order is still open. Bookings, orders and payments also belong to the other side (a tailor's earnings, a brand's sales), so the user row is **anonymised** instead of removed: photos, try-ons, looks, measurements, wishlist, notifications and sessions are deleted, the name, email, phone and addresses are wiped, and chat messages are blanked, all in one transaction. A tailor's shop leaves the map and a brand is unlinked. The email can be used to sign up again.
+
+### 7. Earnings and the CSV report
+
+- **Tailor earnings:** the last six months (Pakistan time) and the best services, counted from *finished* bookings only; paid work still in progress is shown separately.
+- **Brand CSV:** one row per product for the last 30 days (wishlist saves, AI stylist picks, try-ons, units sold, revenue). Product names that start with `=`, `+`, `-` or `@` are made safe, so Excel never runs them as a formula.
+
 ---
 
 ## Bookings and orders as state machines
@@ -472,7 +482,7 @@ The model runs in a nightly GitHub Actions job (`npm run job:reviews`) with Tran
 
 ## Data model
 
-The main tables (33 in total, every one with row level security enabled in Supabase):
+The main tables (29 in total, every one with row level security enabled in Supabase):
 
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'fontFamily':'Inter, Segoe UI, sans-serif','fontSize':'12px','primaryColor':'#F4F1EA','primaryBorderColor':'#7A746B','primaryTextColor':'#2B2926','lineColor':'#A69E91'}}}%%
@@ -560,21 +570,21 @@ Schema changes only happen through **TypeORM migrations** (`synchronize` is off)
 
 ## API overview
 
-REST under `/api/v1`, documented with **Swagger at `/api/docs`**.
+REST under `/api/v1` (106 endpoints), documented with **Swagger at `/api/docs`**.
 
 | Area | Main endpoints |
 |---|---|
 | Auth | `POST /auth/register` · `/auth/login` · `/auth/refresh` · `/auth/logout` · `GET /auth/me` |
-| Profile | `PATCH /me` · `GET/PUT /me/style-profile` · `CRUD /me/measurements` · `/me/wishlist` · `/me/photos` |
+| Profile | `PATCH /me` · `DELETE /me` · `GET/PUT /me/style-profile` · `CRUD /me/measurements` · `/me/wishlist` · `/me/photos` |
 | Catalogue | `GET /products` (filters, search, paging) · `/products/:id` · `/products/:id/similar` · `/products/facets` · `/brands` · `/brands/stores` |
-| Stylist | `POST /stylist/requests` · `GET /stylist/requests` · `POST /stylist/suggestions/:id/save` · `PUT .../feedback` · `/outfits` (rename, swap a piece, alternatives) |
+| Stylist | `POST /stylist/requests` · `GET /stylist/requests` · `PUT /stylist/requests/:id` (edit) · `POST /stylist/suggestions/:id/save` · `PUT .../feedback` · `/outfits` (rename, swap a piece, alternatives) |
 | Try-on | `POST /tryons` (202) · `GET /tryons/:id` · `GET /tryons` · `DELETE /tryons/:id` |
 | Tailors | `GET /tailors?lat&lng&radiusKm&sort` · `/tailors/:slug` · `/tailors/:slug/reviews` · `/geo/search` |
-| Tailor panel | `GET/PUT /tailor/profile` · gallery · `CRUD /tailor/services` · `/tailor/reviews` and replies |
+| Tailor panel | `GET/PUT /tailor/profile` · gallery · `CRUD /tailor/services` · `/tailor/reviews` and replies · `/tailor/earnings` |
 | Bookings | `POST /bookings` · `GET /bookings` · `/bookings/:id` · `/bookings/:id/actions` · `/pay` · `/review` · `/messages` |
 | Orders | `POST /orders` · `GET /orders` · `/orders/:id` · `/orders/:id/actions` · `/pay` |
 | Payments | `POST /payments/confirm` · `POST /payments/webhook` |
-| Brand panel | `/brand/profile` · logo · `/brand/stores` · `/brand/products` (visibility, stock, photos) · `/brand/analytics` |
+| Brand panel | `/brand/profile` · logo · `/brand/stores` · `/brand/products` (visibility, stock, photos) · `/brand/analytics` · `/brand/analytics/export` (CSV) |
 | Admin | `/admin/stats` · `/admin/users` · `/admin/brands/:id/owner` · `/admin/reviews` · `/admin/catalogue/sync` |
 | Jobs | `POST /jobs/sync` · `POST /jobs/rank-tailors` (secret header) |
 
@@ -597,7 +607,7 @@ REST under `/api/v1`, documented with **Swagger at `/api/docs`**.
 | Maps | **OpenStreetMap** + Leaflet, **Nominatim** geocoding (cached, 1 request/second) | Free and open |
 | Images | **Cloudinary** (signed REST uploads) | Photos, try-on results, galleries |
 | DevOps | Docker, **GitHub Actions** (CI, image build, nightly jobs), **Alternate Clouds** | One-command deploys |
-| Tests and quality | Vitest, Testing Library, oxlint (type-aware), Prettier | 213 tests, no lint errors |
+| Tests and quality | Vitest, Testing Library, oxlint (type-aware), Prettier | 230 tests, no lint errors |
 
 ---
 
@@ -613,7 +623,7 @@ kapra-planner/
 │   │   ├── integrations/         Groq, key pool, try-on providers, Stripe,
 │   │   │                         Cloudinary, Nominatim, Redis, email, brand feeds
 │   │   ├── jobs/                 review sentiment job (pre-trained model)
-│   │   ├── modules/              auth · users · profiles · catalogue · brands ·
+│   │   ├── modules/              auth · account · users · profiles · catalogue · brands ·
 │   │   │                         wishlist · stylist · tryon · tailors · bookings ·
 │   │   │                         payments · orders · notifications · realtime ·
 │   │   │                         brand-panel · admin · health
@@ -668,7 +678,7 @@ npm run dev:web                    # http://localhost:5173
 
 ## Testing and CI
 
-- **213 automated tests** (Vitest; 175 for the API, 38 for the website): the outfit rules, the stylist agent and its backup model, the key pool, the Redis cache and Bloom filter, the Redux cart, the try-on provider chain, the tailor ranking maths, both state machines, auth tokens, the catalogue tagger and more.
+- **230 automated tests** (Vitest; 189 for the API, 41 for the website): the outfit rules, the stylist agent and its backup model, the key pool, the Redis cache and Bloom filter, the Redux cart, the try-on provider chain, the tailor ranking maths, both state machines, auth tokens, account deletion, editing a stylist request, the CSV export, the catalogue tagger and more.
 - Business rules are **pure functions** (`validateOutfit`, `nextStatus`, `rankScore`, `runProviderChain`), so they are tested without a database.
 - End-to-end flows were run against the real services: Stripe test payments through the hosted Checkout page, real try-ons, live stylist requests, and all four roles in a browser.
 

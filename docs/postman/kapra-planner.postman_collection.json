@@ -89,6 +89,39 @@
           }
         },
         {
+          "name": "Remove",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Delete my account. Needs the password. Refused (409) while a paid booking or order is still\nopen. Limited to 5 tries per minute, so the password cannot be guessed here.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"ChangeMe123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Get style profile",
           "request": {
             "method": "GET",
@@ -260,6 +293,45 @@
               ]
             },
             "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "payments",
+      "item": [
+        {
+          "name": "Confirm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "confirm"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "The return page sends the session id; the server asks Stripe whether it was paid.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         }
       ]
@@ -1367,6 +1439,46 @@
           }
         },
         {
+          "name": "Update",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/stylist/requests/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stylist",
+                "requests",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "<id>"
+                }
+              ]
+            },
+            "description": "Change a request (occasion, budget, style...). The stylist answers again with new looks.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"occasion\": \"casual\",\n  \"budget\": 1000,\n  \"style\": \"eastern\",\n  \"colours\": [\n    \"black\"\n  ],\n  \"notes\": \"sample\",\n  \"anchorProductId\": \"00000000-0000-0000-0000-000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Save",
           "request": {
             "method": "POST",
@@ -2078,7 +2190,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"businessName\": \"Ayesha Khan\",\n  \"bio\": \"sample\",\n  \"phone\": \"03001234567\",\n  \"address\": \"sample\",\n  \"city\": \"Lahore\",\n  \"lat\": 1,\n  \"lng\": 1,\n  \"specialities\": [\n    \"women_eastern\"\n  ],\n  \"turnaroundDays\": 1,\n  \"homeVisits\": true\n}",
+              "raw": "{\n  \"businessName\": \"Ayesha Khan\",\n  \"bio\": \"sample\",\n  \"phone\": \"03001234567\",\n  \"address\": \"sample\",\n  \"city\": \"Lahore\",\n  \"lat\": 1,\n  \"lng\": 1,\n  \"specialities\": [\n    \"women_eastern\"\n  ],\n  \"turnaroundDays\": 1,\n  \"homeVisits\": true,\n  \"openingHours\": \"sample\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2246,6 +2358,26 @@
           }
         },
         {
+          "name": "Earnings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tailor/earnings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tailor",
+                "earnings"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Earnings per month from finished bookings."
+          }
+        },
+        {
           "name": "Reviews",
           "request": {
             "method": "GET",
@@ -2396,45 +2528,6 @@
               ]
             },
             "description": ""
-          }
-        }
-      ]
-    },
-    {
-      "name": "payments",
-      "item": [
-        {
-          "name": "Confirm",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/payments/confirm",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "payments",
-                "confirm"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": "The return page sends the session id; the server asks Stripe whether it was paid.",
-            "body": {
-              "mode": "raw",
-              "raw": "{}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
           }
         }
       ]
@@ -3013,7 +3106,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Ayesha Khan\",\n  \"address\": \"sample\",\n  \"city\": \"Lahore\",\n  \"lat\": 1,\n  \"lng\": 1\n}",
+              "raw": "{\n  \"name\": \"Ayesha Khan\",\n  \"address\": \"sample\",\n  \"city\": \"Lahore\",\n  \"lat\": 1,\n  \"lng\": 1,\n  \"openingHours\": \"sample\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3053,7 +3146,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Ayesha Khan\",\n  \"address\": \"sample\",\n  \"city\": \"Lahore\",\n  \"lat\": 1,\n  \"lng\": 1\n}",
+              "raw": "{\n  \"name\": \"Ayesha Khan\",\n  \"address\": \"sample\",\n  \"city\": \"Lahore\",\n  \"lat\": 1,\n  \"lng\": 1,\n  \"openingHours\": \"sample\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3356,6 +3449,27 @@
               "path": [
                 "brand",
                 "analytics"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Analytics csv",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/brand/analytics/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "brand",
+                "analytics",
+                "export"
               ],
               "query": [],
               "variable": []

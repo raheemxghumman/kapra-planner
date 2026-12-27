@@ -5,6 +5,7 @@ import type {
   ServiceType,
   StorePin,
   Tailor,
+  TailorEarnings,
   TailorDetail,
   TailorQuery,
   TailorService,
@@ -56,6 +57,7 @@ export interface TailorProfileInput {
   specialities: TailorSpeciality[];
   turnaroundDays: number;
   homeVisits: boolean;
+  openingHours?: string;
 }
 
 export interface ServiceInput {
@@ -104,6 +106,11 @@ export async function updateService(id: string, input: Partial<ServiceInput>) {
 
 export async function deleteService(id: string) {
   await http.delete(`/tailor/services/${id}`);
+}
+
+export async function getTailorEarnings(signal?: AbortSignal) {
+  const { data } = await http.get<TailorEarnings>('/tailor/earnings', { signal });
+  return data;
 }
 
 export async function listOwnReviews(page: number, signal?: AbortSignal) {

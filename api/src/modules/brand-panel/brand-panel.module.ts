@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Module,
@@ -153,6 +154,14 @@ export class BrandPanelController {
   @Get('analytics')
   analytics(@CurrentUser() user: User) {
     return this.panel.analytics(user.id);
+  }
+
+  /** The last 30 days per product, as a CSV file. */
+  @Get('analytics/export')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="kapra-product-report.csv"')
+  analyticsCsv(@CurrentUser() user: User): Promise<string> {
+    return this.panel.analyticsCsv(user.id);
   }
 }
 

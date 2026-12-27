@@ -32,6 +32,7 @@ import { AdminModule } from './modules/admin/admin.module.js';
 import { StorageModule } from './integrations/storage/storage.module.js';
 import { WishlistModule } from './modules/wishlist/wishlist.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { AccountModule } from './modules/account/account.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
 @Module({
@@ -57,6 +58,7 @@ import { UsersModule } from './modules/users/users.module.js';
     HealthModule,
     LlmModule,
     UsersModule,
+    AccountModule,
     AuthModule,
     BrandsModule,
     CatalogueModule,

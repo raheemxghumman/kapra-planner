@@ -5,7 +5,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, IsNull, Repository, type EntityManager } from 'typeorm';
 import { withTimeout } from '../../common/utils/with-timeout.js';
 import { WearStyle } from '../catalogue/catalogue.enums.js';
 import { ProductsService } from '../catalogue/products.service.js';
@@ -26,6 +26,9 @@ import { SuggestionFeedback } from './entities/suggestion-feedback.entity.js';
 
 /** Longest we let the AI work before switching to the rule-based stylist. */
 const AI_TIME_LIMIT_MS = 50_000;
+
+const NO_OUTFITS =
+  'We could not find complete outfits within this budget. Try a higher budget or fewer colour limits.';
 
 @Injectable()
 export class StylistService {
@@ -56,6 +59,70 @@ export class StylistService {
       }),
     );
 
+    const { outfits, engine, durationMs } = await this.compose(context);
+    if (outfits.length === 0) {
+      await this.requests.update(request.id, {
+        status: StylistRequestStatus.Failed,
+        durationMs,
+        error: 'No complete outfit found within the budget',
+      });
+      throw new UnprocessableEntityException(NO_OUTFITS);
+    }
+
+    // Suggestions and their items are saved together or not at all.
+    await this.dataSource.transaction(async (manager) => {
+      await this.saveSuggestions(manager, request.id, outfits);
+      await manager.update(StylistRequest, request.id, {
+        status: StylistRequestStatus.Completed,
+        engine,
+        durationMs,
+      });
+    });
+
+    return this.findRequest(userId, request.id);
+  }
+
+  /**
+   * Edits a request and styles it again. The new looks are made first: if there are none for the
+   * new budget, the old request and its looks stay as they were.
+   */
+  async updateRequest(
+    userId: string,
+    id: string,
+    dto: CreateStylistRequestDto,
+  ): Promise<StylistRequest> {
+    if (!(await this.requests.existsBy({ id, userId }))) {
+      throw new NotFoundException('Stylist request not found');
+    }
+    const context = await this.buildContext(userId, dto);
+    const { outfits, engine, durationMs } = await this.compose(context);
+    if (outfits.length === 0) throw new UnprocessableEntityException(NO_OUTFITS);
+
+    await this.dataSource.transaction(async (manager) => {
+      await manager.update(
+        OutfitSuggestion,
+        { requestId: id, replacedAt: IsNull() },
+        { replacedAt: new Date() },
+      );
+      await this.saveSuggestions(manager, id, outfits);
+      await manager.update(StylistRequest, id, {
+        occasion: dto.occasion,
+        budget: dto.budget,
+        style: dto.style ?? null,
+        colours: context.colours,
+        notes: dto.notes ?? null,
+        status: StylistRequestStatus.Completed,
+        engine,
+        durationMs,
+        error: null,
+      });
+    });
+
+    return this.findRequest(userId, id);
+  }
+
+  /** Asks the AI, and our own rules if the AI cannot answer in time. */
+  private async compose(context: StylistContext) {
     const startedAt = Date.now();
     let outfits: BuiltOutfit[] = [];
     let engine: 'ai' | 'rules' = 'ai';
@@ -68,48 +135,34 @@ export class StylistService {
       engine = 'rules';
       outfits = await this.ruleStylist.run(context);
     }
+    return { outfits, engine, durationMs: Date.now() - startedAt };
+  }
 
-    if (outfits.length === 0) {
-      await this.requests.update(request.id, {
-        status: StylistRequestStatus.Failed,
-        durationMs: Date.now() - startedAt,
-        error: 'No complete outfit found within the budget',
-      });
-      throw new UnprocessableEntityException(
-        'We could not find complete outfits within this budget. Try a higher budget or fewer colour limits.',
+  private async saveSuggestions(
+    manager: EntityManager,
+    requestId: string,
+    outfits: BuiltOutfit[],
+  ): Promise<void> {
+    for (const [rank, outfit] of outfits.entries()) {
+      await manager.save(
+        manager.create(OutfitSuggestion, {
+          requestId,
+          title: outfit.title,
+          reason: outfit.reason,
+          totalPrice: outfit.total,
+          rank,
+          items: outfit.items.map((item, position) =>
+            manager.create(OutfitItem, {
+              productId: item.product.id,
+              variantId: item.variantId,
+              slot: item.slot,
+              reason: item.reason || null,
+              position,
+            }),
+          ),
+        }),
       );
     }
-
-    // Suggestions and their items are saved together or not at all.
-    await this.dataSource.transaction(async (manager) => {
-      for (const [rank, outfit] of outfits.entries()) {
-        await manager.save(
-          manager.create(OutfitSuggestion, {
-            requestId: request.id,
-            title: outfit.title,
-            reason: outfit.reason,
-            totalPrice: outfit.total,
-            rank,
-            items: outfit.items.map((item, position) =>
-              manager.create(OutfitItem, {
-                productId: item.product.id,
-                variantId: item.variantId,
-                slot: item.slot,
-                reason: item.reason || null,
-                position,
-              }),
-            ),
-          }),
-        );
-      }
-      await manager.update(StylistRequest, request.id, {
-        status: StylistRequestStatus.Completed,
-        engine,
-        durationMs: Date.now() - startedAt,
-      });
-    });
-
-    return this.findRequest(userId, request.id);
   }
 
   /** Style profile + request + disliked products -> what the stylist works with. */
@@ -148,7 +201,7 @@ export class StylistService {
 
   async findRequest(userId: string, id: string): Promise<StylistRequest> {
     const request = await this.requests.findOne({
-      where: { id, userId },
+      where: { id, userId, suggestions: { replacedAt: IsNull() } },
       relations: { suggestions: { items: { product: { brand: true }, variant: true } } },
       order: { suggestions: { rank: 'ASC', items: { position: 'ASC' } } },
     });
@@ -159,7 +212,11 @@ export class StylistService {
   /** The customer's recent requests, newest first, with their suggestions. */
   listRequests(userId: string): Promise<StylistRequest[]> {
     return this.requests.find({
-      where: { userId, status: StylistRequestStatus.Completed },
+      where: {
+        userId,
+        status: StylistRequestStatus.Completed,
+        suggestions: { replacedAt: IsNull() },
+      },
       relations: { suggestions: { items: { product: { brand: true } } } },
       order: { createdAt: 'DESC', suggestions: { rank: 'ASC', items: { position: 'ASC' } } },
       take: 15,

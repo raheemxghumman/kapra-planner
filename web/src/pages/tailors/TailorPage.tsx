@@ -1,4 +1,4 @@
-import { CalendarClock, CheckCircle2, Home, MapPin, Phone, Scissors } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Clock, Home, MapPin, Phone, Scissors } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
@@ -174,6 +174,7 @@ export function TailorPage() {
             <MapView markers={[{ id: t.id, lat: t.lat, lng: t.lng, kind: 'tailor', rank: 1 }]} center={{ lat: t.lat, lng: t.lng }} zoom={15} activeId={t.id} />
           </div>
           <dl className="space-y-4 rounded-[22px] border border-hairline bg-card p-6 text-sm">
+            {t.openingHours && <Fact icon={Clock} label="Opening hours" value={t.openingHours} />}
             <Fact icon={CalendarClock} label="Usual turnaround" value={`${t.turnaroundDays} days`} />
             <Fact icon={Home} label="Home visits" value={t.homeVisits ? 'Yes, for measurements and pickup' : 'No, drop off at the shop'} />
             <Fact icon={CheckCircle2} label="Orders finished" value={`${t.completedOrders}${completion !== null ? ` · ${completion}% completion` : ''}`} />

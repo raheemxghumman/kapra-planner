@@ -15,6 +15,10 @@ export async function updateMe(input: { name?: string; phone?: string; city?: st
   return data;
 }
 
+export async function deleteAccount(password: string) {
+  await http.delete('/me', { data: { password } });
+}
+
 export async function getStyleProfile(signal?: AbortSignal) {
   const { data } = await http.get<StyleProfile>('/me/style-profile', { signal });
   return data;
@@ -68,6 +72,12 @@ export async function unsaveProduct(productId: string) {
 
 export async function askStylist(input: StylistInput) {
   const { data } = await http.post<StylistRequest>('/stylist/requests', input, { timeout: STYLIST_TIMEOUT_MS });
+  return data;
+}
+
+/** Changes an earlier request; the stylist replaces its looks with new ones. */
+export async function editStylistRequest(id: string, input: StylistInput) {
+  const { data } = await http.put<StylistRequest>(`/stylist/requests/${id}`, input, { timeout: STYLIST_TIMEOUT_MS });
   return data;
 }
 

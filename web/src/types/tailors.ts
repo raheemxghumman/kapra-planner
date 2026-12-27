@@ -42,6 +42,7 @@ export interface Tailor {
   priceFrom: number | null;
   turnaroundDays: number;
   homeVisits: boolean;
+  openingHours: string | null;
   gallery: GalleryImage[];
   ratingAvg: number;
   ratingCount: number;
@@ -51,6 +52,16 @@ export interface Tailor {
   rankScore: number;
   distanceKm?: number | null;
   services?: TailorService[];
+}
+
+export interface TailorEarnings {
+  /** Rupees from all finished bookings. */
+  earned: number;
+  /** Rupees of paid bookings that are not finished yet. */
+  inProgress: number;
+  /** The last 6 months; month is "2026-12". */
+  monthly: { month: string; total: number; bookings: number }[];
+  services: { name: string; total: number; bookings: number }[];
 }
 
 export interface PublicReview {
@@ -89,6 +100,7 @@ export interface StorePin {
   city: string;
   lat: number;
   lng: number;
+  openingHours: string | null;
   brandName: string;
   brandSlug: string;
   logoUrl: string | null;

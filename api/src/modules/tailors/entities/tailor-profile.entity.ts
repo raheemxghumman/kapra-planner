@@ -69,6 +69,10 @@ export class TailorProfile extends BaseEntity {
   @Column({ name: 'home_visits', default: false })
   homeVisits: boolean;
 
+  /** Free text shown to customers, e.g. "Mon-Sat, 11 am - 9 pm". */
+  @Column({ name: 'opening_hours', type: 'varchar', length: 120, nullable: true })
+  openingHours: string | null;
+
   @Column({ type: 'jsonb', default: () => "'[]'" })
   gallery: GalleryImage[];
 
