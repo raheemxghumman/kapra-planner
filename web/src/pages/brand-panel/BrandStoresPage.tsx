@@ -1,6 +1,7 @@
 import { MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { addStore, deleteStore, getOwnBrand, updateOwnBrand, updateStore, uploadBrandLogo, type StoreInput } from '../../api/panels.api';
+import { DeleteAccount } from '../../components/account/DeleteAccount';
 import { LocationField } from '../../components/map/LocationField';
 import { MapView } from '../../components/map/MapView';
 import { Button } from '../../components/ui/Button';
@@ -99,8 +100,9 @@ export function BrandStoresPage() {
                   <p className="truncate text-xs text-muted">
                     {item.address}, {item.city}
                   </p>
+                  {item.openingHours && <p className="truncate text-xs text-muted">{item.openingHours}</p>}
                 </div>
-                <button type="button" aria-label="Edit" onClick={() => setStore({ id: item.id, input: { name: item.name, address: item.address, city: item.city, lat: item.lat, lng: item.lng } })} className="p-1.5 text-muted hover:text-ink">
+                <button type="button" aria-label="Edit" onClick={() => setStore({ id: item.id, input: { name: item.name, address: item.address, city: item.city, lat: item.lat, lng: item.lng, openingHours: item.openingHours ?? '' } })} className="p-1.5 text-muted hover:text-ink">
                   <Pencil size={14} />
                 </button>
                 <button type="button" aria-label="Delete" onClick={() => setToDelete(item)} className="p-1.5 text-muted hover:text-henna">
@@ -111,6 +113,8 @@ export function BrandStoresPage() {
           </ul>
         </Panel>
       </div>
+
+      <DeleteAccount />
 
       <Modal
         open={Boolean(store)}
@@ -128,6 +132,7 @@ export function BrandStoresPage() {
             <TextField label="Store name" value={store.input.name} placeholder="e.g. Limelight F-7" onChange={(event) => setStore({ ...store, input: { ...store.input, name: event.target.value } })} />
             <TextField label="Address" value={store.input.address} onChange={(event) => setStore({ ...store, input: { ...store.input, address: event.target.value } })} />
             <TextField label="City" value={store.input.city} onChange={(event) => setStore({ ...store, input: { ...store.input, city: event.target.value } })} />
+            <TextField label="Opening hours" value={store.input.openingHours ?? ''} maxLength={120} placeholder="Mon-Sat, 11 am - 9 pm" onChange={(event) => setStore({ ...store, input: { ...store.input, openingHours: event.target.value } })} />
             <LocationField
               address={store.input.address}
               city={store.input.city}

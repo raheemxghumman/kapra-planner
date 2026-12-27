@@ -12,6 +12,7 @@ import {
   type ServiceInput,
   type TailorProfileInput,
 } from '../../api/tailors.api';
+import { DeleteAccount } from '../../components/account/DeleteAccount';
 import { LocationField } from '../../components/map/LocationField';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -51,6 +52,7 @@ export function TailorShopPage() {
     specialities: profile?.specialities ?? [],
     turnaroundDays: profile?.turnaroundDays ?? 7,
     homeVisits: profile?.homeVisits ?? false,
+    openingHours: profile?.openingHours ?? '',
   };
   const update = (patch: Partial<TailorProfileInput>) => setDraft({ ...form, ...patch });
 
@@ -104,6 +106,7 @@ export function TailorShopPage() {
               <TextField label="Shop phone" value={form.phone} onChange={(event) => update({ phone: event.target.value })} placeholder="03001234567" />
               <TextField label="Usual turnaround (days)" inputMode="numeric" value={String(form.turnaroundDays)} onChange={(event) => update({ turnaroundDays: Math.min(60, Number(event.target.value.replace(/\D/g, '')) || 1) })} />
             </div>
+            <TextField label="Opening hours" value={form.openingHours ?? ''} maxLength={120} placeholder="Mon-Sat, 11 am - 9 pm" onChange={(event) => update({ openingHours: event.target.value })} />
             <ChipGroup<TailorSpeciality>
               label="Specialities"
               multiple
@@ -190,6 +193,8 @@ export function TailorShopPage() {
           </Panel>
         </>
       )}
+
+      <DeleteAccount />
 
       <Modal
         open={Boolean(service)}

@@ -2,6 +2,7 @@ import { Pencil, Plus, Ruler, Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useState } from 'react';
 import { createMeasurement, deleteMeasurement, getStyleProfile, listMeasurements, updateMe, updateMeasurement, updateStyleProfile } from '../../../api/customer.api';
+import { DeleteAccount } from '../../../components/account/DeleteAccount';
 import { ColourPicker } from '../../../components/catalogue/ColourPicker';
 import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
@@ -172,6 +173,8 @@ export function ProfilePage() {
           </div>
         )}
       </Panel>
+
+      <DeleteAccount />
 
       <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'New measurements' : 'Edit measurements'} description="All values in inches." className="max-w-2xl">
         {editing !== null && <MeasurementForm initial={editing === 'new' ? undefined : editing} onSubmit={(input) => saveMeasurement.run(input)} saving={saveMeasurement.running} />}

@@ -40,6 +40,7 @@ export interface StoreInput {
   city: string;
   lat?: number;
   lng?: number;
+  openingHours?: string;
 }
 
 export async function addStore(input: StoreInput) {
@@ -99,6 +100,12 @@ export async function deleteBrandProduct(id: string) {
 
 export async function getBrandAnalytics(signal?: AbortSignal) {
   const { data } = await http.get<BrandAnalytics>('/brand/analytics', { signal });
+  return data;
+}
+
+/** The last 30 days per product, as a CSV file. */
+export async function exportBrandAnalytics() {
+  const { data } = await http.get<Blob>('/brand/analytics/export', { responseType: 'blob' });
   return data;
 }
 

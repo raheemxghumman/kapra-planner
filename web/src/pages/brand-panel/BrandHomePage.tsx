@@ -1,21 +1,24 @@
-import { Heart, Package, ScanFace, Sparkles, Wallet } from 'lucide-react';
+import { Download, Heart, Package, ScanFace, Sparkles, Wallet } from 'lucide-react';
 import { Link } from 'react-router';
-import { getBrandAnalytics, getOwnBrand } from '../../api/panels.api';
+import { exportBrandAnalytics, getBrandAnalytics, getOwnBrand } from '../../api/panels.api';
 import { BarChart, BreakdownBars } from '../../components/charts/Charts';
-import { ButtonLink } from '../../components/ui/Button';
+import { Button, ButtonLink } from '../../components/ui/Button';
 import { Stat } from '../../components/ui/Display';
 import { EmptyState, ErrorNote, Skeleton } from '../../components/ui/Feedback';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Panel } from '../../components/ui/Panel';
+import { useAction } from '../../hooks/useAction';
 import { useApi } from '../../hooks/useApi';
 import { useRealtimeEvent } from '../../hooks/useRealtime';
 import { ORDER_STATUS_LABEL, type OrderStatus } from '../../types/orders';
+import { downloadFile } from '../../utils/download';
 import { formatPrice, imageUrl } from '../../utils/format';
 
 export function BrandHomePage() {
   const own = useApi((signal) => getOwnBrand(signal));
   const analytics = useApi((signal) => (own.data?.brand ? getBrandAnalytics(signal) : Promise.resolve(null)), [own.data?.brand?.id]);
   useRealtimeEvent('order.updated', analytics.reload);
+  const exportCsv = useAction(async () => downloadFile(await exportBrandAnalytics(), 'kapra-product-report.csv'));
 
   if (own.loading) return <Skeleton className="h-96" />;
   if (own.error) return <ErrorNote message={own.error} />;
@@ -35,7 +38,16 @@ export function BrandHomePage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Brand studio" title={brand.name} accent="on Kapra" description="Sales and interest in your pieces over the last 30 days." actions={<ButtonLink to={`/shop?brand=${brand.slug}`} variant="ghost">View in catalogue</ButtonLink>} />
+      <PageHeader eyebrow="Brand studio" title={brand.name} accent="on Kapra" description="Sales and interest in your pieces over the last 30 days." actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="ghost" loading={exportCsv.running} onClick={() => exportCsv.run()}>
+              <Download size={15} /> Export CSV
+            </Button>
+            <ButtonLink to={`/shop?brand=${brand.slug}`} variant="ghost">
+              View in catalogue
+            </ButtonLink>
+          </div>
+        } />
       {!data ? (
         <Skeleton className="h-96" />
       ) : (
