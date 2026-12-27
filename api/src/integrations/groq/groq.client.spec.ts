@@ -11,6 +11,8 @@ const answer = (content: string) =>
 const limited = () => new Response('rate limit', { status: 429, headers: { 'retry-after': '20' } });
 const badToolCall = () => new Response('{"error":{"code":"tool_use_failed"}}', { status: 400 });
 
+const unreadable = () => new Response('{"error":{"code":"output_parse_failed"}}', { status: 400 });
+
 describe('GroqClient', () => {
   const fetchMock = vi.fn<typeof fetch>();
   const config = { get: () => ['key-1', 'key-2'] } as unknown as ConfigService<
@@ -47,16 +49,19 @@ describe('GroqClient', () => {
     expect(modelsAsked()).toEqual([SMART, SMART, FAST, FAST]);
   });
 
-  it('asks once more after an invalid tool call', async () => {
-    fetchMock.mockResolvedValueOnce(badToolCall()).mockResolvedValueOnce(answer('fixed'));
+  it('asks again after an invalid tool call and after an unreadable answer', async () => {
+    fetchMock
+      .mockResolvedValueOnce(badToolCall())
+      .mockResolvedValueOnce(unreadable())
+      .mockResolvedValueOnce(answer('fixed'));
 
     expect((await ask()).content).toBe('fixed');
   });
 
-  it('gives up after two invalid tool calls in a row', async () => {
+  it('gives up after three invalid answers in a row', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(badToolCall()));
 
     await expect(ask()).rejects.toThrow('Groq answered 400');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

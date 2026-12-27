@@ -14,8 +14,11 @@ const MODELS: Record<ModelTier, string> = {
 
 const REQUEST_TIMEOUT_MS = 45_000;
 
+/** How often one question is asked again after an invalid answer. */
+const MAX_RETRIES = 2;
+
 class GroqHttpError extends Error {
-  /** The model wrote an invalid tool call. Asking again normally works. */
+  /** The model wrote an invalid tool call or unreadable text. Asking again normally works. */
   readonly badToolCall: boolean;
 
   constructor(
@@ -24,7 +27,7 @@ class GroqHttpError extends Error {
     body: string,
   ) {
     super(`Groq answered ${status}: ${body.slice(0, 300)}`);
-    this.badToolCall = status === 400 && body.includes('tool_use_failed');
+    this.badToolCall = status === 400 && /tool_use_failed|output_parse_failed/.test(body);
   }
 }
 
@@ -57,10 +60,7 @@ export class GroqClient implements LlmClient {
     const tiers: ModelTier[] = request.tier === 'smart' ? ['smart', 'fast'] : ['fast'];
     for (const tier of tiers) {
       try {
-        return await this.ask(tier, request).catch((error: unknown) => {
-          if (error instanceof GroqHttpError && error.badToolCall) return this.ask(tier, request);
-          throw error;
-        });
+        return await this.askWithRetry(tier, request);
       } catch (error) {
         if (!(error instanceof AllKeysExhaustedError)) throw error;
         this.logger.warn(error.message);
@@ -69,6 +69,17 @@ export class GroqClient implements LlmClient {
     throw new ServiceUnavailableException(
       'The AI service is busy right now. Please try again in a minute.',
     );
+  }
+
+  private async askWithRetry(tier: ModelTier, request: ChatRequest): Promise<ChatMessage> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.ask(tier, request);
+      } catch (error) {
+        const canRetry = error instanceof GroqHttpError && error.badToolCall;
+        if (!canRetry || attempt >= MAX_RETRIES) throw error;
+      }
+    }
   }
 
   private ask(tier: ModelTier, request: ChatRequest): Promise<ChatMessage> {

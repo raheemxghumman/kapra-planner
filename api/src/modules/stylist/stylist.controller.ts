@@ -57,6 +57,17 @@ export class StylistController {
     return this.stylistService.findRequest(user.id, id);
   }
 
+  /** Change a request (occasion, budget, style...). The stylist answers again with new looks. */
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
+  @Put('requests/:id')
+  update(
+    @CurrentUser() user: User,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateStylistRequestDto,
+  ): Promise<StylistRequest> {
+    return this.stylistService.updateRequest(user.id, id, dto);
+  }
+
   @Post('suggestions/:id/save')
   save(
     @CurrentUser() user: User,
