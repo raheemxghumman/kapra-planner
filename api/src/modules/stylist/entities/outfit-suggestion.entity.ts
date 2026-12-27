@@ -26,6 +26,10 @@ export class OutfitSuggestion extends BaseEntity {
   @Column({ type: 'smallint' })
   rank: number;
 
+  /** Set when the customer edited the request; replaced looks are hidden, but dislikes still count. */
+  @Column({ name: 'replaced_at', type: 'timestamptz', nullable: true })
+  replacedAt: Date | null;
+
   @OneToMany(() => OutfitItem, (item) => item.suggestion, { cascade: true })
   items: Relation<OutfitItem>[];
 }
