@@ -159,8 +159,9 @@ Short notes per module: what it does, how a request flows, where the code is, an
 
 ### AI stylist
 - **Does:** 2-3 complete outfits for an occasion and budget, from real in-stock pieces in the customer's size.
-- **Flow:** `StylistService.createRequest` builds the context (style profile, sizes, disliked products) → `StylistAgentService.run`: Groq `gpt-oss-120b` with two tools. `searchProducts` runs a real SQL query (gender, style, stock, price; ranked by occasion, colour and size match). `submitOutfits` is the only way to answer → every outfit is checked by `validateOutfit` (complete look, one piece per slot, within budget) and every id must have come from a search → problems go back to the model once → results saved in one transaction.
-- **Fallback:** if the AI fails or takes more than 50 s, `RuleStylistService` builds looks from the same queries and the same validation (the UI shows "Classic picks").
+- **Flow:** `StylistService.createRequest` builds the context (style profile, sizes, disliked products) → `StylistAgentService.run`: Groq `gpt-oss-120b` with two tools. `searchProducts` (at most four times) runs a real SQL query (gender, style, stock, price; ranked by occasion, colour and size match). `submitOutfits` is the only way to answer → every outfit is checked by `validateOutfit` (complete look, one piece per slot, within budget) and every id must have come from a search → problems go back to the model once → results saved in one transaction.
+- **Backup model:** the free limit is 8,000 tokens per minute for each key and model. If all keys are resting for `gpt-oss-120b`, `GroqClient` asks `gpt-oss-20b`.
+- **Last resort:** if both models fail or the AI takes more than 50 s, `RuleStylistService` builds looks from the same queries and the same validation (the UI shows "Classic picks").
 - **Files:** `api/src/modules/stylist/agent/*` (the rules have their own tests), `web/src/pages/customer/stylist/*`.
 - **Q: How do you stop the AI inventing products?** It can only use ids our search returned; anything else is rejected and sent back as an error.
 - **Q: How does key rotation work?** `KeyPool` holds four Groq keys; on a 429 it rests that key (honouring `Retry-After`) and uses the next.
