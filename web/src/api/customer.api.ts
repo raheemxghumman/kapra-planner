@@ -24,8 +24,9 @@ export async function getStyleProfile(signal?: AbortSignal) {
   return data;
 }
 
-export async function updateStyleProfile(input: Omit<StyleProfile, 'id'>) {
-  const { data } = await http.put<StyleProfile>('/me/style-profile', input);
+/** Sends only the fields a customer can change: the API rejects others, such as id and createdAt. */
+export async function updateStyleProfile({ gender, styles, sizes, favouriteColours, avoidColours, budgetMin, budgetMax }: Omit<StyleProfile, 'id'>) {
+  const { data } = await http.put<StyleProfile>('/me/style-profile', { gender, styles, sizes, favouriteColours, avoidColours, budgetMin, budgetMax });
   return data;
 }
 
