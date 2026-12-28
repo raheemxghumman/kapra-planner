@@ -18,7 +18,7 @@ export function ProtectedRoute({ roles }: { roles: UserRole[] }) {
     return <FullPageLoader />;
   }
   if (!user) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   }
   if (!roles.includes(user.role)) {
     return <Navigate to={DASHBOARD_PATH[user.role]} replace />;
@@ -26,11 +26,12 @@ export function ProtectedRoute({ roles }: { roles: UserRole[] }) {
   return <Outlet />;
 }
 
-/** Login and register pages: a logged-in user is sent to their dashboard instead. */
+/** Login and register pages: a logged-in user goes on to the page they wanted, or their dashboard. */
 export function PublicOnlyRoute() {
   const { user, status } = useAuth();
+  const from = (useLocation().state as { from?: string } | null)?.from;
   if (status === 'loading') {
     return <FullPageLoader />;
   }
-  return user ? <Navigate to={DASHBOARD_PATH[user.role]} replace /> : <Outlet />;
+  return user ? <Navigate to={from ?? DASHBOARD_PATH[user.role]} replace /> : <Outlet />;
 }

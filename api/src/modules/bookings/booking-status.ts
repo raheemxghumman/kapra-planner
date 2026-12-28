@@ -7,7 +7,10 @@
  *
  *   pending_payment --cancel(customer)--> cancelled          (nothing was paid)
  *   requested       --cancel(customer)--> cancelled          (full refund)
- *   requested       --decline(tailor)---> declined           (full refund)
+ *   requested or accepted --decline(tailor)--> declined      (full refund)
+ *
+ * A tailor can still decline after accepting, for example when the fabric that arrives is wrong.
+ * Once the work has started nobody can stop it.
  */
 
 export enum BookingStatus {
@@ -43,7 +46,11 @@ interface Transition {
 const TRANSITIONS: Record<BookingAction, Transition> = {
   pay: { from: [BookingStatus.PendingPayment], to: BookingStatus.Requested, by: ['system'] },
   accept: { from: [BookingStatus.Requested], to: BookingStatus.Accepted, by: ['tailor'] },
-  decline: { from: [BookingStatus.Requested], to: BookingStatus.Declined, by: ['tailor'] },
+  decline: {
+    from: [BookingStatus.Requested, BookingStatus.Accepted],
+    to: BookingStatus.Declined,
+    by: ['tailor'],
+  },
   start: { from: [BookingStatus.Accepted], to: BookingStatus.InProgress, by: ['tailor'] },
   ready: { from: [BookingStatus.InProgress], to: BookingStatus.Ready, by: ['tailor'] },
   complete: {

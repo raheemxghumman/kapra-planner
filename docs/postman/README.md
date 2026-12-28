@@ -1,6 +1,6 @@
 # Postman collection
 
-[`kapra-planner.postman_collection.json`](kapra-planner.postman_collection.json) has every route of the API (102 requests), one folder per module, each with an example body.
+[`kapra-planner.postman_collection.json`](kapra-planner.postman_collection.json) has every route of the API (106 requests), one folder per module, each with an example body.
 
 ## Use it
 

@@ -10,11 +10,12 @@ import {
 } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, In, Not, Repository } from 'typeorm';
 import { paginate, type Paginated } from '../../common/dto/pagination.dto.js';
 import { UserRole } from '../../common/enums/user-role.enum.js';
 import { UserStatus } from '../../common/enums/user-status.enum.js';
 import { EMAIL_SENDER, type EmailSender } from '../../integrations/email/email.types.js';
+import type { ProductCategory } from '../catalogue/catalogue.enums.js';
 import { ProductsService } from '../catalogue/products.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PaymentPurpose } from '../payments/entities/payment.entity.js';
@@ -29,6 +30,7 @@ import { TailorRankingService } from '../tailors/ranking/tailor-ranking.service.
 import { TryOn, TryOnStatus } from '../tryon/entities/try-on.entity.js';
 import type { User } from '../users/entities/user.entity.js';
 import { UsersService } from '../users/users.service.js';
+import { appointmentProblem, dueDate, lookProblem } from './booking-rules.js';
 import {
   availableActions,
   BookingStatus,
@@ -45,9 +47,6 @@ import type {
 } from './dto/booking.dto.js';
 import { BookingEvent } from './entities/booking-event.entity.js';
 import { Booking, Handoff, type MeasurementSnapshot } from './entities/booking.entity.js';
-
-const DAY_MS = 86_400_000;
-const MAX_DAYS_AHEAD = 60;
 
 const formatRs = (amount: number) => `Rs ${amount.toLocaleString('en-PK')}`;
 const newCode = () => `KP-${randomBytes(3).toString('hex').toUpperCase()}`;
@@ -103,18 +102,19 @@ export class BookingsService {
     });
     if (!service) throw new BadRequestException('This tailor does not offer that service');
 
-    const appointment = dto.appointmentAt.getTime();
-    if (
-      appointment < Date.now() + DAY_MS / 2 ||
-      appointment > Date.now() + MAX_DAYS_AHEAD * DAY_MS
-    ) {
-      throw new BadRequestException(
-        `Pick a date between tomorrow and ${MAX_DAYS_AHEAD} days from now`,
-      );
+    const wrongTime = appointmentProblem(dto.appointmentAt);
+    if (wrongTime) throw new BadRequestException(wrongTime);
+    if (dto.handoff === Handoff.HomeVisit) {
+      if (!tailor.homeVisits)
+        throw new BadRequestException('This tailor does not make home visits; choose drop-off');
+      await this.requireFreeForVisit(tailor.id, customer.id, dto.appointmentAt);
     }
-    if (dto.handoff === Handoff.HomeVisit && !tailor.homeVisits) {
-      throw new BadRequestException('This tailor does not make home visits; choose drop-off');
-    }
+
+    const product = dto.productId ? await this.products.findById(dto.productId) : null;
+    const outfit = dto.outfitId ? await this.outfits.findOwn(customer.id, dto.outfitId) : null;
+    const tryOn = dto.tryOnId ? await this.ownCompletedTryOn(customer.id, dto.tryOnId) : null;
+    const wrongLook = lookProblem(service.type, this.lookCategories({ product, outfit, tryOn }));
+    if (wrongLook) throw new BadRequestException(wrongLook);
 
     const booking = this.bookings.create({
       code: newCode(),
@@ -130,9 +130,9 @@ export class BookingsService {
       measurements: dto.measurementId
         ? await this.snapshotMeasurements(customer.id, dto.measurementId)
         : null,
-      productId: dto.productId ? (await this.products.findById(dto.productId)).id : null,
-      outfitId: dto.outfitId ? (await this.outfits.findOwn(customer.id, dto.outfitId)).id : null,
-      tryOnId: dto.tryOnId ? await this.ownCompletedTryOn(customer.id, dto.tryOnId) : null,
+      productId: product?.id ?? null,
+      outfitId: outfit?.id ?? null,
+      tryOnId: tryOn?.id ?? null,
     });
 
     await this.dataSource.transaction(async (manager) => {
@@ -153,11 +153,30 @@ export class BookingsService {
   async pay(customer: User, id: string) {
     const booking = await this.bookings.findOne({
       where: { id, customerId: customer.id },
-      relations: { tailor: true },
+      relations: {
+        tailor: { user: true },
+        product: true,
+        outfit: { items: { product: true } },
+        tryOn: { product: true },
+      },
     });
     if (!booking) throw new NotFoundException('Booking not found');
     if (booking.status !== BookingStatus.PendingPayment)
       throw new BadRequestException('This booking is already paid or closed');
+
+    // Time may have passed since it was made, so nobody pays for work that cannot happen.
+    const again = 'Cancel this booking and make a new one';
+    if (booking.appointmentAt.getTime() < Date.now())
+      throw new BadRequestException(`The appointment time has passed. ${again}`);
+    const service = booking.serviceId
+      ? await this.services.findOneBy({ id: booking.serviceId, isActive: true })
+      : null;
+    if (booking.tailor.user.status !== UserStatus.Active || !service)
+      throw new BadRequestException(`This tailor no longer offers that service. ${again}`);
+    const wrongLook = lookProblem(service.type, this.lookCategories(booking));
+    if (wrongLook) throw new BadRequestException(`${wrongLook}. ${again}`);
+    if (booking.handoff === Handoff.HomeVisit)
+      await this.requireFreeForVisit(booking.tailorId, customer.id, booking.appointmentAt);
     return this.startPayment(customer, booking, booking.tailor.businessName);
   }
 
@@ -192,14 +211,39 @@ export class BookingsService {
     };
   }
 
-  private async ownCompletedTryOn(userId: string, tryOnId: string): Promise<string> {
-    const tryOn = await this.tryOns.findOneBy({
-      id: tryOnId,
-      userId,
-      status: TryOnStatus.Completed,
+  private async ownCompletedTryOn(userId: string, tryOnId: string): Promise<TryOn> {
+    const tryOn = await this.tryOns.findOne({
+      where: { id: tryOnId, userId, status: TryOnStatus.Completed },
+      relations: { product: true },
     });
     if (!tryOn) throw new BadRequestException('Try-on not found');
-    return tryOn.id;
+    return tryOn;
+  }
+
+  /** Every piece the customer attached: a product, a saved outfit and/or a try-on. */
+  private lookCategories({
+    product,
+    outfit,
+    tryOn,
+  }: Pick<Booking, 'product' | 'outfit' | 'tryOn'>): ProductCategory[] {
+    return [product, ...(outfit?.items ?? []).map((item) => item.product), tryOn?.product]
+      .filter((piece) => piece != null)
+      .map((piece) => piece.category);
+  }
+
+  /** A tailor cannot be at two homes at once. Drop-offs at the same time are fine. */
+  private async requireFreeForVisit(tailorId: string, customerId: string, at: Date) {
+    const taken = await this.bookings.existsBy({
+      tailorId,
+      customerId: Not(customerId),
+      handoff: Handoff.HomeVisit,
+      appointmentAt: at,
+      status: In([BookingStatus.Requested, BookingStatus.Accepted]),
+    });
+    if (taken)
+      throw new ConflictException(
+        'The tailor already has a home visit at that time; pick another time',
+      );
   }
 
   /** Stripe confirmed the payment (return page or webhook): the tailor now gets the request. */
@@ -207,7 +251,13 @@ export class BookingsService {
   async onPaymentPaid({ payment }: PaymentEvent): Promise<void> {
     if (payment.purpose !== PaymentPurpose.Booking) return;
     const booking = await this.bookings.findOneBy({ id: payment.referenceId });
-    if (!booking || booking.status !== BookingStatus.PendingPayment) return;
+    if (!booking) return;
+    if (booking.status === BookingStatus.Cancelled) {
+      // Paid in the same moment as it was cancelled: the money goes back.
+      await this.payments.refund(PaymentPurpose.Booking, booking.id);
+      return;
+    }
+    if (booking.status !== BookingStatus.PendingPayment) return;
     await this.transition(booking, 'pay', 'system', null, { paidAt: payment.paidAt });
     await this.afterChange(booking.id, BookingStatus.Requested);
 
@@ -339,7 +389,7 @@ export class BookingsService {
       const days =
         (await this.services.findOneBy({ id: booking.serviceId ?? '' }))?.durationDays ??
         booking.tailor.turnaroundDays;
-      extra.dueDate = new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
+      extra.dueDate = dueDate(booking.appointmentAt, days);
     }
     if (to === BookingStatus.Completed) extra.completedAt = new Date();
     if (dto.reason) extra.closingReason = dto.reason;

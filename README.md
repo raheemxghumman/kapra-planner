@@ -399,6 +399,8 @@ sequenceDiagram
 - Card details never reach our server; customers pay on Stripe's hosted page.
 - Payment is confirmed by **asking Stripe** on return, and by **signed webhooks** once a webhook secret is set. Both use one conditional update, so a payment is processed exactly once.
 - Declines and cancellations after payment are **refunded automatically**.
+- **The look must fit the work** (`booking-rules.ts`): stitching and bridal work need unstitched fabric, ready-made clothes can only be altered, and shoes, bags or jewellery cannot be sent to a tailor. A customer with their own fabric books without a look.
+- **Everything is checked again before paying:** the date, the tailor, the service, the look and the stock. If the last piece is sold while someone is paying, that order is cancelled and refunded.
 
 ### 5. Live updates
 
@@ -429,6 +431,7 @@ stateDiagram-v2
   requested --> accepted: accept (tailor)
   requested --> declined: decline (tailor) · refund
   requested --> cancelled: cancel (customer) · refund
+  accepted --> declined: decline (tailor) · refund
   accepted --> in_progress: start (tailor)
   in_progress --> ready: ready (tailor)
   ready --> completed: complete (customer or tailor)

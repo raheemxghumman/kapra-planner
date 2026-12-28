@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SLOT_FOR_CATEGORY } from '../catalogue/catalogue.enums.js';
@@ -45,6 +50,7 @@ export class OutfitsService {
 
   async remove(userId: string, id: string): Promise<void> {
     const outfit = await this.findOwn(userId, id);
+    await this.requireNotWithTailor(outfit.id);
     await this.outfits.delete(outfit.id);
   }
 
@@ -64,6 +70,7 @@ export class OutfitsService {
   ): Promise<Outfit> {
     const outfit = await this.findOwn(userId, outfitId);
     const item = this.findItem(outfit, itemId);
+    await this.requireNotWithTailor(outfit.id);
     const product = await this.productsService.findStockedById(dto.productId);
     if (SLOT_FOR_CATEGORY[product.category] !== item.slot) {
       throw new BadRequestException(
@@ -89,8 +96,22 @@ export class OutfitsService {
         'An outfit needs at least one piece; delete the outfit instead',
       );
     }
+    await this.requireNotWithTailor(outfit.id);
     await this.items.delete(item.id);
     return this.findOwn(userId, outfitId);
+  }
+
+  /** A tailor works from this look, so it cannot change until that booking is finished or closed. */
+  private async requireNotWithTailor(outfitId: string): Promise<void> {
+    const [{ open }]: { open: boolean }[] = await this.outfits.query(
+      `SELECT EXISTS (SELECT 1 FROM bookings WHERE outfit_id = $1 AND status IN
+         ('pending_payment', 'requested', 'accepted', 'in_progress', 'ready')) AS open`,
+      [outfitId],
+    );
+    if (open)
+      throw new ConflictException(
+        'A tailor booking uses this look. Finish or cancel the booking first',
+      );
   }
 
   private findItem(outfit: Outfit, itemId: string): OutfitItem {

@@ -1,11 +1,14 @@
-const dateFormat = new Intl.DateTimeFormat('en-PK', { day: 'numeric', month: 'short', year: 'numeric' });
+/** Tailors, shops and deliveries are in Pakistan, so every time is shown in Pakistan time. */
+const timeZone = 'Asia/Karachi';
+const dateFormat = new Intl.DateTimeFormat('en-PK', { timeZone, day: 'numeric', month: 'short', year: 'numeric' });
 const dateTimeFormat = new Intl.DateTimeFormat('en-PK', {
+  timeZone,
   day: 'numeric',
   month: 'short',
   hour: 'numeric',
   minute: '2-digit',
 });
-const timeFormat = new Intl.DateTimeFormat('en-PK', { hour: 'numeric', minute: '2-digit' });
+const timeFormat = new Intl.DateTimeFormat('en-PK', { timeZone, hour: 'numeric', minute: '2-digit' });
 
 /** "12 Nov 2026" */
 export const formatDate = (value: string | Date) => dateFormat.format(new Date(value));
@@ -13,6 +16,14 @@ export const formatDate = (value: string | Date) => dateFormat.format(new Date(v
 export const formatDateTime = (value: string | Date) => dateTimeFormat.format(new Date(value));
 /** "4:30 pm" */
 export const formatTime = (value: string | Date) => timeFormat.format(new Date(value));
+
+/** The next days in Pakistan as "2026-12-29", starting tomorrow (the server refuses earlier dates). */
+export function nextDays(count: number, now = Date.now()): string[] {
+  return Array.from({ length: count }, (_, index) => new Date(now + 5 * 3_600_000 + (index + 1) * 86_400_000).toISOString().slice(0, 10));
+}
+
+/** 10 o'clock in Pakistan on that day, wherever this browser is. */
+export const pakistanTime = (day: string, hour: number) => new Date(`${day}T${String(hour).padStart(2, '0')}:00:00+05:00`);
 
 /** "just now", "5 min ago", "3 h ago", "2 days ago", then the date. */
 export function timeAgo(value: string | Date): string {

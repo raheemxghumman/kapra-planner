@@ -110,7 +110,7 @@ export class Booking extends BaseEntity {
   @Column({ type: 'varchar', length: 500, nullable: true })
   notes: string | null;
 
-  /** Set when the tailor accepts: today + the service's duration. */
+  /** Set when the tailor accepts: the drop-off or visit + the service's duration. */
   @Column({ name: 'due_date', type: 'date', nullable: true })
   dueDate: string | null;
 

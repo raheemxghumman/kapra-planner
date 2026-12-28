@@ -14,6 +14,7 @@ import { useApi } from '../../../hooks/useApi';
 import { useToast } from '../../../hooks/useToast';
 import type { Outfit, OutfitItem } from '../../../types/stylist';
 import { formatPrice, imageUrl, labelOf } from '../../../utils/format';
+import { tailorLink } from '../../../utils/garments';
 
 export function OutfitDetailPage() {
   const { id = '' } = useParams();
@@ -52,6 +53,7 @@ export function OutfitDetailPage() {
   if (loaded.error || !current) return <ErrorNote message={loaded.error ?? 'Outfit not found'} />;
 
   const total = current.items.reduce((sum, item) => sum + item.product.price, 0);
+  const tailor = tailorLink(current.items.map((item) => item.product), `outfit=${current.id}`);
   const main = current.items.find((item) => item.slot === 'full_look' || item.slot === 'top') ?? current.items[0];
 
   return (
@@ -140,9 +142,11 @@ export function OutfitDetailPage() {
                 <ScanFace size={15} /> Try it on
               </ButtonLink>
             )}
-            <ButtonLink to={`/tailors?outfit=${current.id}`} variant="ghost">
-              <Scissors size={15} /> Book a tailor
-            </ButtonLink>
+            {tailor && (
+              <ButtonLink to={tailor.to} variant="ghost">
+                <Scissors size={15} /> {tailor.label}
+              </ButtonLink>
+            )}
             <Button variant="quiet" onClick={() => setConfirmDelete(true)}>
               <Trash2 size={15} /> Delete look
             </Button>

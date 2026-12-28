@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   Logger,
@@ -67,7 +68,7 @@ export class PaymentsService {
       referenceId: request.referenceId,
       status: PaymentStatus.Pending,
     });
-    if (payment?.stripeSessionId) await this.gateway.expireSession(payment.stripeSessionId);
+    if (payment?.stripeSessionId) await this.closeSession(payment);
     payment ??= this.payments.create({
       userId: user.id,
       purpose: request.purpose,
@@ -187,8 +188,26 @@ export class PaymentsService {
       status: PaymentStatus.Pending,
     });
     if (!pending) return;
-    if (pending.stripeSessionId) await this.gateway.expireSession(pending.stripeSessionId);
+    if (pending.stripeSessionId) await this.closeSession(pending);
     await this.payments.update(pending.id, { status: PaymentStatus.Failed });
+  }
+
+  /**
+   * Closes the Stripe page. If the customer already paid there and we did not know yet (they
+   * closed the tab), the payment counts: no second charge, and no cancelling without a refund.
+   */
+  private async closeSession(payment: Payment): Promise<void> {
+    await this.gateway.expireSession(payment.stripeSessionId!);
+    let status: PaymentStatus;
+    try {
+      ({ status } = await this.confirmSession(payment));
+    } catch (error) {
+      // Stripe does not know this page any more, so nobody can have paid on it.
+      if ((error as { code?: string }).code === 'resource_missing') return;
+      throw error;
+    }
+    if (status !== PaymentStatus.Pending)
+      throw new ConflictException('Your payment has already arrived; refresh the page');
   }
 
   findFor(purpose: PaymentPurpose, referenceId: string): Promise<Payment[]> {

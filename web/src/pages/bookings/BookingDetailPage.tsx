@@ -26,7 +26,7 @@ import { formatDate, formatDateTime } from '../../utils/time';
 const ACTION_COPY: Record<BookingAction, { label: string; done: string; confirm?: string; danger?: boolean; reason?: boolean }> = {
   accept: { label: 'Accept booking', done: 'Booking accepted' },
   decline: { label: 'Decline', done: 'Booking declined and refunded', confirm: 'Decline this booking?', danger: true, reason: true },
-  start: { label: 'Start stitching', done: 'Marked as stitching' },
+  start: { label: 'Start work', done: 'Marked as in progress' },
   ready: { label: 'Mark ready for pickup', done: 'Marked ready; the customer has been told' },
   complete: { label: 'Mark completed', done: 'Booking completed' },
   cancel: { label: 'Cancel booking', done: 'Booking cancelled', confirm: 'Cancel this booking?', danger: true },
@@ -165,7 +165,7 @@ export function BookingDetailPage() {
           </Panel>
 
           {(item.tryOn?.resultUrl || item.product || item.outfit) && (
-            <Panel eyebrow="To stitch" title="The look" delay={0.1}>
+            <Panel eyebrow="From the customer" title="The look" delay={0.1}>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {item.tryOn?.resultUrl && (
                   <figure>

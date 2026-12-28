@@ -34,6 +34,13 @@ describe('booking state machine', () => {
     );
   });
 
+  it('lets the tailor decline until the work starts, for example when the fabric is wrong', () => {
+    expect(nextStatus(BookingStatus.Accepted, 'decline', 'tailor')).toBe(BookingStatus.Declined);
+    expect(() => nextStatus(BookingStatus.InProgress, 'decline', 'tailor')).toThrow(
+      'in progress cannot be declined',
+    );
+  });
+
   it('cannot skip steps', () => {
     expect(() => nextStatus(BookingStatus.Accepted, 'ready', 'tailor')).toThrow(
       'cannot be marked ready',
