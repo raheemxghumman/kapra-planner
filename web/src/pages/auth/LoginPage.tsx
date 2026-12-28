@@ -48,7 +48,7 @@ export function LoginPage() {
         </Button>
         <p className="text-center text-sm text-muted">
           New to Kapra?{' '}
-          <Link to="/register" className="font-semibold text-ink underline-offset-4 hover:underline">
+          <Link to="/register" state={location.state} className="font-semibold text-ink underline-offset-4 hover:underline">
             Create an account
           </Link>
         </p>

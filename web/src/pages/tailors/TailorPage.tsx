@@ -55,7 +55,7 @@ export function TailorPage() {
   const total = t.ratingBreakdown.reduce((sum, row) => sum + row.count, 0);
   const completion = t.completedOrders + t.cancelledOrders >= 3 ? Math.round((t.completedOrders / (t.completedOrders + t.cancelledOrders)) * 100) : null;
   const carry = params.toString() ? `&${params.toString()}` : '';
-  const bookLink = (serviceId: string) => (user ? `/app/book/${t.slug}?service=${serviceId}${carry}` : `/login`);
+  const bookLink = (serviceId: string) => `/app/book/${t.slug}?service=${serviceId}${carry}`;
   const monogram = t.businessName
     .split(' ')
     .map((word) => word[0])

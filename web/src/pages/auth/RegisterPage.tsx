@@ -1,4 +1,4 @@
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { RolePicker } from '../../components/auth/RolePicker';
 import { Button } from '../../components/ui/Button';
 import { FormError } from '../../components/ui/FormError';
@@ -43,6 +43,8 @@ const NAME_LABEL: Record<RegisterValues['role'], string> = {
 export function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = (location.state as { from?: string } | null)?.from;
   const [params] = useSearchParams();
   const requestedRole = params.get('role');
   const initialRole: RegisterValues['role'] =
@@ -57,7 +59,7 @@ export function RegisterPage() {
         phone: phone.trim() || undefined,
         city: city.trim() || undefined,
       });
-      navigate(DASHBOARD_PATH[user.role], { replace: true });
+      navigate((user.role === 'customer' && from) || DASHBOARD_PATH[user.role], { replace: true });
     },
   });
 
@@ -95,7 +97,7 @@ export function RegisterPage() {
         </Button>
         <p className="text-center text-sm text-muted">
           Already have an account?{' '}
-          <Link to="/login" className="font-semibold text-ink underline-offset-4 hover:underline">
+          <Link to="/login" state={location.state} className="font-semibold text-ink underline-offset-4 hover:underline">
             Log in
           </Link>
         </p>

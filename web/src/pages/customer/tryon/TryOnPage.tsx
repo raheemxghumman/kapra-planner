@@ -17,6 +17,7 @@ import { useToast } from '../../../hooks/useToast';
 import type { Product, ProductCategory } from '../../../types/catalogue';
 import type { TryOn } from '../../../types/tryon';
 import { cn, imageUrl, labelOf } from '../../../utils/format';
+import { tailorLink } from '../../../utils/garments';
 import { timeAgo } from '../../../utils/time';
 
 const WEARABLE: ProductCategory[] = ['kurta', 'top', 'trousers', 'suit', 'dress', 'unstitched', 'outerwear'];
@@ -89,6 +90,7 @@ export function TryOnPage() {
   });
 
   const running = job && ['pending', 'processing'].includes(job.status);
+  const tailor = job?.product ? tailorLink([job.product], `tryOn=${job.id}`) : null;
 
   return (
     <div>
@@ -213,9 +215,11 @@ export function TryOnPage() {
 
           {job?.status === 'completed' && job.resultUrl && (
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex flex-wrap gap-2">
-              <ButtonLink to={`/tailors?tryOn=${job.id}`}>
-                <Scissors size={15} /> Book a tailor for this
-              </ButtonLink>
+              {tailor && (
+                <ButtonLink to={tailor.to}>
+                  <Scissors size={15} /> {tailor.label}
+                </ButtonLink>
+              )}
               <a href={job.resultUrl.replace('/upload/', '/upload/fl_attachment/')} className="inline-flex items-center gap-2 rounded-full border border-hairline px-6 py-3 text-sm font-semibold hover:border-ink">
                 <Download size={15} /> Download
               </a>

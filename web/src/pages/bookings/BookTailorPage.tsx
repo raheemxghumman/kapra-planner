@@ -3,7 +3,8 @@ import { motion } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { createBooking } from '../../api/bookings.api';
-import { createMeasurement, listMeasurements, listTryOns } from '../../api/customer.api';
+import { getProduct } from '../../api/catalogue.api';
+import { createMeasurement, getOutfit, listMeasurements, listTryOns } from '../../api/customer.api';
 import { getTailor } from '../../api/tailors.api';
 import { Button } from '../../components/ui/Button';
 import { ErrorNote, Skeleton } from '../../components/ui/Feedback';
@@ -14,19 +15,14 @@ import { useAction } from '../../hooks/useAction';
 import { useApi } from '../../hooks/useApi';
 import type { Handoff } from '../../types/bookings';
 import { cn, formatPrice } from '../../utils/format';
+import { isFabric, lookProblem } from '../../utils/garments';
+import { nextDays, pakistanTime } from '../../utils/time';
 import { MeasurementForm } from '../customer/profile/MeasurementForm';
 
 const HOURS = [10, 11, 12, 14, 15, 16, 17, 18];
 
-/** The next 14 days, starting tomorrow (the server refuses earlier dates). */
-function nextDays(): Date[] {
-  return Array.from({ length: 14 }, (_, index) => {
-    const day = new Date();
-    day.setHours(0, 0, 0, 0);
-    day.setDate(day.getDate() + index + 1);
-    return day;
-  });
-}
+/** "Tue", "29" or "Dec" of a day such as "2026-12-29". */
+const dayPart = (day: string, options: Intl.DateTimeFormatOptions) => new Date(day).toLocaleDateString('en-PK', { ...options, timeZone: 'UTC' });
 
 function Step({ number, title, children }: { number: number; title: string; children: ReactNode }) {
   return (
@@ -42,15 +38,19 @@ function Step({ number, title, children }: { number: number; title: string; chil
 
 export function BookTailorPage() {
   const { slug = '' } = useParams();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const outfitId = params.get('outfit');
+  const productId = params.get('product');
   const tailor = useApi((signal) => getTailor(slug, signal), [slug]);
   const measurements = useApi((signal) => listMeasurements(signal));
   const tryOns = useApi((signal) => listTryOns(signal));
+  const outfit = useApi((signal) => (outfitId ? getOutfit(outfitId, signal) : Promise.resolve(null)), [outfitId]);
+  const product = useApi((signal) => (productId ? getProduct(productId, signal) : Promise.resolve(null)), [productId]);
 
   const [serviceId, setServiceId] = useState(params.get('service') ?? '');
   const [handoff, setHandoff] = useState<Handoff>('drop_off');
   const [address, setAddress] = useState('');
-  const [day, setDay] = useState<Date | null>(null);
+  const [day, setDay] = useState<string | null>(null);
   const [hour, setHour] = useState<number | null>(null);
   const [measurementId, setMeasurementId] = useState<string | null>(null);
   const [tryOnId, setTryOnId] = useState<string | null>(params.get('tryOn'));
@@ -64,18 +64,16 @@ export function BookTailorPage() {
     measurements.reload();
   });
   const book = useAction(async () => {
-    const appointment = new Date(day!);
-    appointment.setHours(hour!, 0, 0, 0);
     const { checkoutUrl } = await createBooking({
       tailorId: tailor.data!.id,
       serviceId,
       handoff,
-      appointmentAt: appointment.toISOString(),
+      appointmentAt: pakistanTime(day!, hour!).toISOString(),
       address: handoff === 'home_visit' ? address.trim() : undefined,
       measurementId: measurementId ?? undefined,
       tryOnId: tryOnId ?? undefined,
-      outfitId: params.get('outfit') ?? undefined,
-      productId: params.get('product') ?? undefined,
+      outfitId: outfitId ?? undefined,
+      productId: productId ?? undefined,
       notes: notes.trim() || undefined,
     });
     // Stripe's hosted page takes the card; it sends the customer back to the booking page.
@@ -86,9 +84,22 @@ export function BookTailorPage() {
   if (tailor.error || !tailor.data) return <ErrorNote message={tailor.error ?? 'Tailor not found'} />;
 
   const t = tailor.data;
-  const service = t.services.find((item) => item.id === serviceId);
+  // What is attached decides which services make sense: ready-made clothes cannot be stitched again.
+  const pieces = [...(outfit.data?.items ?? []).map((item) => item.product), product.data, tryOns.data?.find((item) => item.id === tryOnId)?.product].filter((piece) => piece != null);
+  const categories = pieces.map((piece) => piece.category);
+  const loadingLook = Boolean((outfitId && outfit.loading) || (productId && product.loading) || (tryOnId && tryOns.loading));
+  const service = t.services.find((item) => item.id === serviceId && !lookProblem(item.type, categories));
+  const nothingFits = !loadingLook && t.services.every((item) => lookProblem(item.type, categories));
+  const fabrics = pieces.filter((piece, index) => isFabric(piece.category) && pieces.findIndex((other) => other.id === piece.id) === index);
+  const removeLook = () => {
+    setTryOnId(null);
+    setParams((current) => {
+      for (const key of ['outfit', 'product', 'tryOn']) current.delete(key);
+      return current;
+    }, { replace: true });
+  };
   const doneTryOns = (tryOns.data ?? []).filter((item) => item.status === 'completed' && item.resultUrl);
-  const ready = Boolean(service && day && hour !== null && (handoff === 'drop_off' || address.trim().length >= 5));
+  const ready = Boolean(service && !loadingLook && day && hour !== null && (handoff === 'drop_off' || address.trim().length >= 5));
 
   return (
     <div>
@@ -104,18 +115,40 @@ export function BookTailorPage() {
         <div className="min-w-0 space-y-5">
           <Step number={1} title="What do you need?">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {t.services.map((item) => (
-                <button key={item.id} type="button" onClick={() => setServiceId(item.id)} className={cn('rounded-2xl border p-4 text-left transition-all', item.id === serviceId ? 'border-ink bg-paper shadow-[inset_0_0_0_1px_var(--color-ink)]' : 'border-hairline hover:border-ink/50')}>
+              {t.services.map((item) => {
+                const problem = lookProblem(item.type, categories);
+                return (
+                <button key={item.id} type="button" disabled={Boolean(problem)} onClick={() => setServiceId(item.id)} className={cn('rounded-2xl border p-4 text-left transition-all disabled:cursor-not-allowed disabled:opacity-55', item.id === service?.id ? 'border-ink bg-paper shadow-[inset_0_0_0_1px_var(--color-ink)]' : 'border-hairline hover:border-ink/50')}>
                   <p className="font-semibold">{item.name}</p>
                   <p className="mt-1 text-sm text-muted">
                     {formatPrice(item.price)} · {item.durationDays} days
                   </p>
+                  {problem && <p className="mt-1 text-xs text-henna">{problem}</p>}
                 </button>
-              ))}
+                );
+              })}
             </div>
+            {categories.length > 0 && (
+              <div className="mt-4 rounded-2xl bg-paper/70 px-4 py-3 text-sm">
+                <p>
+                  {nothingFits ? 'This tailor has no service for the look you attached. Choose another tailor, or book without the look.' : fabrics.length > 0 ? 'Your look has unstitched fabric, so it can be stitched. Buy the fabric first and give it to the tailor:' : 'Your look is ready-made, so a tailor can alter it but not stitch it. To have this design stitched, book without the look and bring your own fabric.'}
+                </p>
+                {!nothingFits && fabrics.map((piece) => (
+                  <Link key={piece.id} to={`/shop/${piece.id}`} className="mt-1 block underline underline-offset-4">
+                    {piece.title}
+                  </Link>
+                ))}
+                <button type="button" onClick={removeLook} className="mt-2 font-semibold underline underline-offset-4">
+                  Book without the look
+                </button>
+              </div>
+            )}
+            {!categories.length && !loadingLook && service && (
+              <p className="mt-4 text-sm text-muted">{service.type === 'alteration' ? 'Bring the clothes you want to change.' : 'Bring your own fabric to the tailor.'}</p>
+            )}
           </Step>
 
-          <Step number={2} title="How should the fabric reach the tailor?">
+          <Step number={2} title={service?.type === 'alteration' ? 'How should the clothes reach the tailor?' : 'How should the fabric reach the tailor?'}>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Choice active={handoff === 'drop_off'} onClick={() => setHandoff('drop_off')} icon={<Store size={18} />} title="I’ll drop it off" note={`${t.address}, ${t.city}`} />
               <Choice active={handoff === 'home_visit'} disabled={!t.homeVisits} onClick={() => setHandoff('home_visit')} icon={<Home size={18} />} title="Home visit" note={t.homeVisits ? 'Measured and collected at home' : 'Not offered by this tailor'} />
@@ -125,13 +158,13 @@ export function BookTailorPage() {
 
           <Step number={3} title="When?">
             <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-              {nextDays().map((date) => {
-                const active = day?.toDateString() === date.toDateString();
+              {nextDays(14).map((date) => {
+                const active = day === date;
                 return (
-                  <button key={date.toISOString()} type="button" onClick={() => setDay(date)} className={cn('flex w-16 shrink-0 flex-col items-center rounded-2xl border py-3 transition-colors', active ? 'border-ink bg-ink text-paper' : 'border-hairline hover:border-ink')}>
-                    <span className="text-[10px] tracking-wider uppercase opacity-70">{date.toLocaleDateString('en-PK', { weekday: 'short' })}</span>
-                    <span className="font-logo text-2xl italic">{date.getDate()}</span>
-                    <span className="text-[10px] opacity-70">{date.toLocaleDateString('en-PK', { month: 'short' })}</span>
+                  <button key={date} type="button" onClick={() => setDay(date)} className={cn('flex w-16 shrink-0 flex-col items-center rounded-2xl border py-3 transition-colors', active ? 'border-ink bg-ink text-paper' : 'border-hairline hover:border-ink')}>
+                    <span className="text-[10px] tracking-wider uppercase opacity-70">{dayPart(date, { weekday: 'short' })}</span>
+                    <span className="font-logo text-2xl italic">{dayPart(date, { day: 'numeric' })}</span>
+                    <span className="text-[10px] opacity-70">{dayPart(date, { month: 'short' })}</span>
                   </button>
                 );
               })}
@@ -143,6 +176,7 @@ export function BookTailorPage() {
                 </button>
               ))}
             </div>
+            <p className="mt-3 text-xs text-muted">Pakistan time.{t.openingHours && ` Open: ${t.openingHours}.`}</p>
           </Step>
 
           <Step number={4} title="Measurements">
@@ -169,7 +203,7 @@ export function BookTailorPage() {
                 ))}
               </div>
             )}
-            {params.get('outfit') && <p className="mb-3 text-sm text-olive">Your saved outfit is attached to this booking.</p>}
+            {outfit.data && <p className="mb-3 text-sm text-olive">Your saved outfit is attached to this booking.</p>}
             <TextAreaField label="Notes for the tailor" value={notes} maxLength={500} onChange={(event) => setNotes(event.target.value)} placeholder="Neckline, sleeve length, lining, anything else" />
           </Step>
         </div>
@@ -182,8 +216,8 @@ export function BookTailorPage() {
               <dl className="mt-5 space-y-2 text-sm">
                 <Row label="Tailor" value={t.businessName} />
                 <Row label="Handoff" value={handoff === 'home_visit' ? 'Home visit' : 'Drop-off'} />
-                <Row label="When" value={day && hour !== null ? `${day.toLocaleDateString('en-PK', { day: 'numeric', month: 'short' })}, ${hour > 12 ? hour - 12 : hour}:00 ${hour >= 12 ? 'pm' : 'am'}` : '—'} />
-                <Row label="Ready in" value={service ? `about ${service.durationDays} days` : '—'} />
+                <Row label="When" value={day && hour !== null ? `${dayPart(day, { day: 'numeric', month: 'short' })}, ${hour > 12 ? hour - 12 : hour}:00 ${hour >= 12 ? 'pm' : 'am'}` : '—'} />
+                <Row label="Ready in" value={service ? `about ${service.durationDays} days after ${handoff === 'home_visit' ? 'the visit' : 'drop-off'}` : '—'} />
               </dl>
             </div>
             <div className="border-t border-paper/15 p-6">

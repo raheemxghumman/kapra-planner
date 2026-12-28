@@ -9,6 +9,7 @@ import { useAction } from '../../../hooks/useAction';
 import { useToast } from '../../../hooks/useToast';
 import type { OutfitSuggestion } from '../../../types/stylist';
 import { cn, formatPrice, imageUrl, labelOf } from '../../../utils/format';
+import { tailorLink } from '../../../utils/garments';
 
 /** One look from the stylist: the board, the reasoning, every piece and what to do next. */
 export function SuggestionCard({ suggestion, budget, index }: { suggestion: OutfitSuggestion; budget: number; index: number }) {
@@ -27,7 +28,7 @@ export function SuggestionCard({ suggestion, budget, index }: { suggestion: Outf
   });
 
   const main = suggestion.items.find((item) => item.slot === 'full_look' || item.slot === 'top') ?? suggestion.items[0];
-  const stitchable = suggestion.items.some((item) => item.product.category === 'unstitched');
+  const tailor = tailorLink(suggestion.items.map((item) => item.product), savedId ? `outfit=${savedId}` : '');
   const used = Math.min(100, (suggestion.totalPrice / budget) * 100);
 
   return (
@@ -104,9 +105,11 @@ export function SuggestionCard({ suggestion, budget, index }: { suggestion: Outf
                 <ScanFace size={14} /> Try on
               </ButtonLink>
             )}
-            <ButtonLink to={`/tailors${stitchable ? '?speciality=women_eastern' : ''}`} size="sm" variant="ghost">
-              <Scissors size={14} /> {stitchable ? 'Get it stitched' : 'Find a tailor'}
-            </ButtonLink>
+            {tailor && (
+              <ButtonLink to={tailor.to} size="sm" variant="ghost">
+                <Scissors size={14} /> {tailor.label}
+              </ButtonLink>
+            )}
           </div>
         </div>
       </div>
