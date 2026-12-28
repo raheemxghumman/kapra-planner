@@ -119,7 +119,7 @@ It can only see products returned by our `searchProducts` tool and must answer w
 We describe functions (name, JSON parameters) to the LLM. Instead of answering, the model can ask us to call one; our code runs it and sends back the result. The model never runs code or queries the database itself.
 
 **Q: How is the best tailor chosen? Where is the pre-trained model?**
-`0.5 × Bayesian rating + 0.3 × mean review sentiment + 0.2 × completion rate`. Sentiment comes from a pre-trained multilingual RoBERTa model (`cardiffnlp/twitter-xlm-roberta-base-sentiment`) run hourly in GitHub Actions. Bayesian rating stops one 5-star review putting a new tailor at the top.
+`0.55 × Bayesian rating + 0.30 × mean review sentiment + 0.15 × completion rate`. Sentiment comes from a pre-trained multilingual RoBERTa model (`cardiffnlp/twitter-xlm-roberta-base-sentiment`) run hourly in GitHub Actions. Bayesian rating stops one 5-star review putting a new tailor at the top.
 
 **Q: How does try-on work, and what happens if it fails?**
 The photo and garment image are sent to IDM-VTON, a pre-trained diffusion try-on model hosted free on a Hugging Face Space. `TryOnService` tries providers in order through the `TRY_ON_PROVIDERS` token (IDM-VTON, then Leffa). If all fail, the try-on is marked failed with a retry button. We tested Gemini too, but its image models have no free quota.
@@ -180,7 +180,9 @@ Short notes per module: what it does, how a request flows, where the code is, an
 - **Map:** OpenStreetMap tiles with Leaflet; address search by Nominatim (one request per second, answers cached in `geocode_cache`).
 
 ### Bookings, payments, tracking and chat
-- **State machine (`booking-status.ts`, tested):** pending_payment → requested → accepted → in_progress → ready → completed; cancel (customer, before acceptance) and decline (tailor) refund the card. `nextStatus(current, action, actor)` rejects the wrong action and the wrong person.
+- **State machine (`booking-status.ts`, tested):** pending_payment → requested → accepted → in_progress → ready → completed; cancel (customer, before acceptance) and decline (tailor, before the work starts) refund the card. `nextStatus(current, action, actor)` rejects the wrong action and the wrong person.
+- **Ready-made or fabric (`booking-rules.ts`, tested):** `lookProblem(service, categories)` refuses stitching or bridal work for a look without unstitched fabric, and altering for loose fabric. The booking page switches those services off and says why; the API checks again when booking and when paying. Ready-made clothes can still be hemmed or fitted.
+- **Other checks:** visits only between 9 am and 8 pm Pakistan time, one home visit per time, a look in an open booking cannot be changed, the due date counts from the drop-off, and an order for a piece that sold out during payment is refunded.
 - **Race safety:** the status update has `WHERE status = <the one we read>`; if nothing changed, a second click gets 409.
 - **Payment flow:** create booking → `PaymentsService.start` → Stripe Checkout page (card details never touch our server) → the return page calls `POST /payments/confirm` and the server asks Stripe → `payment.paid` event → `BookingsService.onPaymentPaid` moves the booking to requested, notifies the tailor and emails a receipt. The signed webhook does the same once a webhook secret is set; whichever arrives first wins and the other does nothing.
 - **Refunds:** our restricted Stripe key needs dashboard approval for refunds, so they show as `refund_pending` until approved.
