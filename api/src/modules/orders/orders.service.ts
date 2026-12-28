@@ -113,11 +113,27 @@ export class OrdersService {
   async pay(customer: User, id: string) {
     const order = await this.orders.findOne({
       where: { id, customerId: customer.id },
-      relations: { brand: true },
+      relations: { brand: true, items: true },
     });
     if (!order) throw new NotFoundException('Order not found');
     if (order.status !== OrderStatus.PendingPayment)
       throw new BadRequestException('This order is already paid or closed');
+    // It may have sold out since the order was made.
+    const variants = await this.variants.find({
+      where: { id: In(order.items.map((item) => item.variantId).filter(Boolean)) },
+      relations: { product: true },
+    });
+    for (const item of order.items) {
+      const variant = variants.find((candidate) => candidate.id === item.variantId);
+      if (
+        !variant?.inStock ||
+        !variant.product.isActive ||
+        (variant.stockQty !== null && variant.stockQty < item.quantity)
+      )
+        throw new BadRequestException(
+          `"${item.title}" in ${item.size} is sold out. Cancel this order and make a new one`,
+        );
+    }
     return this.startPayment(customer, order, order.brand.name);
   }
 
@@ -138,19 +154,34 @@ export class OrdersService {
       where: { id: payment.referenceId },
       relations: { items: true, brand: true },
     });
-    if (!order || order.status !== OrderStatus.PendingPayment) return;
+    if (!order) return;
+    if (order.status === OrderStatus.Cancelled) {
+      // Paid in the same moment as it was cancelled: the money goes back.
+      await this.payments.refund(PaymentPurpose.Order, order.id);
+      return;
+    }
+    if (order.status !== OrderStatus.PendingPayment) return;
     await this.transition(order, 'pay', 'system', { paidAt: payment.paidAt });
 
-    // Reduce known stock counts (feeds that only say "in stock" have no count).
-    for (const item of order.items) {
-      if (item.variantId) {
-        await this.variants
-          .createQueryBuilder()
-          .update()
-          .set({ stockQty: () => `GREATEST(stock_qty - ${Number(item.quantity)}, 0)` })
-          .where('id = :id AND stock_qty IS NOT NULL', { id: item.variantId })
-          .execute();
-      }
+    // Two people can pay for the last piece at the same time: the second one gets the money back.
+    if (!(await this.takeStock(order.items))) {
+      const cancelReason = 'Sold out while you were paying; you get a full refund';
+      await this.payments.refund(PaymentPurpose.Order, order.id);
+      await this.orders.update(
+        { id: order.id, status: OrderStatus.Paid },
+        { status: OrderStatus.Cancelled, cancelReason },
+      );
+      await this.notifications.notify(order.customerId, {
+        type: 'order.cancelled',
+        title: `Order ${order.code} was cancelled`,
+        body: cancelReason,
+        link: `/app/orders/${order.id}`,
+      });
+      this.realtime.emitToUsers([order.customerId], 'order.updated', {
+        id: order.id,
+        status: OrderStatus.Cancelled,
+      });
+      return;
     }
 
     if (order.brand.ownerId) {
@@ -181,6 +212,36 @@ export class OrdersService {
       id: order.id,
       status: OrderStatus.Paid,
     });
+  }
+
+  /** Lowers known stock counts (feeds that only say "in stock" have none). All pieces, or none. */
+  private async takeStock(items: OrderItem[]): Promise<boolean> {
+    const taken: OrderItem[] = [];
+    for (const item of items) {
+      if (!item.variantId) continue;
+      const { affected } = await this.variants
+        .createQueryBuilder()
+        .update()
+        .set({ stockQty: () => `stock_qty - ${Number(item.quantity)}` })
+        .where('id = :id AND (stock_qty IS NULL OR stock_qty >= :quantity)', {
+          id: item.variantId,
+          quantity: item.quantity,
+        })
+        .execute();
+      if (!affected) {
+        await this.returnStock(taken);
+        return false;
+      }
+      taken.push(item);
+    }
+    return true;
+  }
+
+  private async returnStock(items: OrderItem[]): Promise<void> {
+    for (const item of items) {
+      if (item.variantId)
+        await this.variants.increment({ id: item.variantId }, 'stockQty', Number(item.quantity));
+    }
   }
 
   // ---- Reading ----
@@ -242,7 +303,10 @@ export class OrdersService {
   // ---- Changing status ----
 
   async act(user: User, id: string, dto: OrderActionDto) {
-    const order = await this.orders.findOne({ where: { id }, relations: { brand: true } });
+    const order = await this.orders.findOne({
+      where: { id },
+      relations: { brand: true, items: true },
+    });
     if (!order) throw new NotFoundException('Order not found');
     const actor = this.actorFor(user, order);
     if (actor === 'admin')
@@ -263,6 +327,9 @@ export class OrdersService {
     if (to === OrderStatus.Delivered) extra.deliveredAt = new Date();
 
     await this.transition(order, dto.action, actor, extra);
+    // The pieces of a paid order can be sold again.
+    if (to === OrderStatus.Cancelled && order.status === OrderStatus.Paid)
+      await this.returnStock(order.items);
 
     const notifyCustomer = actor === 'brand';
     const recipient = notifyCustomer ? order.customerId : order.brand.ownerId;
