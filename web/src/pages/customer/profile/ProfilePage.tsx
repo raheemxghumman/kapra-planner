@@ -43,8 +43,7 @@ export function ProfilePage() {
     toast({ title: 'Account updated' });
   });
   const saveStyle = useAction(async () => {
-    const { id: _id, ...input } = style!;
-    setStyle(await updateStyleProfile(input));
+    setStyle(await updateStyleProfile(style!));
     toast({ title: 'Style profile saved', description: 'The stylist will use it from now on.' });
   });
   const saveMeasurement = useAction(async (input: Parameters<typeof createMeasurement>[0]) => {
